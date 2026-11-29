@@ -42,6 +42,12 @@
         <field name="count">1</field>
         <field name="sequence">60</field>
     </record>
+    <record id="preset_2bhk_wash" model="rvt.site.preset.line">
+        <field name="preset_id" ref="preset_2bhk"/>
+        <field name="entity_type_id" ref="entity_type_wash"/>
+        <field name="count">1</field>
+        <field name="sequence">65</field>
+    </record>
     <record id="preset_2bhk_passage" model="rvt.site.preset.line">
         <field name="preset_id" ref="preset_2bhk"/>
         <field name="entity_type_id" ref="entity_type_passage"/>
@@ -102,6 +108,12 @@
         <field name="count">1</field>
         <field name="sequence">80</field>
     </record>
+    <record id="preset_3bhk_wash" model="rvt.site.preset.line">
+        <field name="preset_id" ref="preset_3bhk"/>
+        <field name="entity_type_id" ref="entity_type_wash"/>
+        <field name="count">1</field>
+        <field name="sequence">85</field>
+    </record>
     <record id="preset_3bhk_passage" model="rvt.site.preset.line">
         <field name="preset_id" ref="preset_3bhk"/>
         <field name="entity_type_id" ref="entity_type_passage"/>
@@ -161,6 +173,12 @@
         <field name="entity_type_id" ref="entity_type_balcony"/>
         <field name="count">1</field>
         <field name="sequence">80</field>
+    </record>
+    <record id="preset_4bhk_wash" model="rvt.site.preset.line">
+        <field name="preset_id" ref="preset_4bhk"/>
+        <field name="entity_type_id" ref="entity_type_wash"/>
+        <field name="count">1</field>
+        <field name="sequence">85</field>
     </record>
     <record id="preset_4bhk_passage" model="rvt.site.preset.line">
         <field name="preset_id" ref="preset_4bhk"/>

@@ -51,6 +51,21 @@ def point_photo(point_id: int, who: Annotated[Caller, Depends(caller)], close: i
                     headers={"Cache-Control": "private, max-age=3600"})
 
 
+@router.get("/files/pmsg/{message_id}", summary="The photo or the voice note of a message on a point")
+def point_message_file(message_id: int, who: Annotated[Caller, Depends(caller)], size: str = ""):
+    message = who.env["rvt.point.message"].sudo().browse(message_id).exists()
+    if not message:
+        raise not_found()
+    _readable(who, "rvt.point", message.point_id.id)
+    if not message.file:
+        raise not_found("No file.")
+    content = message.file.content
+    if message.kind == "photo":
+        content = sized(content, size)
+    return Response(content=content, media_type=message.mimetype or guess_mimetype(content, default="application/octet-stream"),
+                    headers={"Cache-Control": "private, max-age=86400"})
+
+
 @router.get("/files/question/{question_id}/photo", summary="The photo sent with a question")
 def question_photo(question_id: int, who: Annotated[Caller, Depends(caller)], size: str = ""):
     question = _readable(who, "rvt.drawing.question", question_id).sudo()

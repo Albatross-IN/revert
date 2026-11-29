@@ -97,7 +97,9 @@ const partyName=(p,x)=>x.kind==='agency'?agN(x.party):x.kind==='client'?p.client
 const partyKey=x=>x.kind==='agency'?x.party:x.kind==='client'?'client':x.kind==='staff'?x.party:'v:'+x.party;
 /* who may see a project: owners and the principal see all; others by team; a project not yet onboarded stays visible as today */
 let canSee=(u,p)=>has(u,'owner')||has(u,'principal')||!p.onb||p.designers.includes(u.id)||p.coords.includes(u.id);
-const myProjects=()=>DB.projects.filter(p=>canSee(me(),p));
+const myProjects=()=>DB.projects.filter(p=>canSee(me(),p)&&!p.done);
+/* sites marked completed (owner's request, 30 Nov 2026): off every list, found with the Completed filter */
+const doneProjects=()=>DB.projects.filter(p=>canSee(me(),p)&&p.done);
 const agProjects=a=>DB.projects.filter(p=>p.onb&&p.plan.some(x=>x.ag===a)||p.lines.some(l=>l.ag===a));
 
 const LS={ns:['Not started','ns'],wait:['Waiting','wait'],work:['Working','work'],done:['Done','done']};
@@ -204,7 +206,15 @@ function pushStaff(text,who){if(UI.devs.staff.signed&&(who.includes(UI.user)||is
 
 /* ---------- operations (each one maps to a model method in the plan) ---------- */
 const OP={
+ /* the conversation on a point: a line, a photo or a voice note */
+ pointSay(x,m){x.msgs=x.msgs||[];const o=Object.assign({id:'pm'+Date.now(),on:0,at:NOW,ts:Math.floor(Date.now()/1000),text:'',secs:0,file:m.k!=='text'},m);x.msgs.push(o);return o},
+ /* a stage of a trade's work, offered on every line of the trade */
+ addPhase(t,n){const ph={id:'ph'+Date.now().toString(36),n};(PH[t]=PH[t]||[]).push(ph);return ph},
+ delPhase(t,id){PH[t]=(PH[t]||[]).filter(x=>String(x.id)!==String(id));if(!PH[t].length)delete PH[t]},
+ /* a finished site leaves the lists; it can be opened again */
+ complete(p,on){p.done=!!on;p.doneOn=on?0:null;p.doneBy=on?UI.user:null},
  setLine(p,l,st,x){x=x||{};const was=l.st;Object.assign(l,{st,cause:st==='wait'?x.cause:null,ref:st==='wait'?x.ref||null:null,note:st==='wait'?x.note||'':'',since:st==='wait'?0:null});
+  if(x.ph!==undefined)l.ph=x.ph||null;
   if(st==='work'&&was!=='work')l.startOn=0;if(st==='done')l.doneOn=0;else l.doneOn=null},
  assign(p,t,ag,by){const pl=planOf(p,t);pl.ag=ag||null;pl.by=ag?null:(by==null?7:by);pl.people=ag?[0]:[]},
  sendForApproval(d,note){const r=cur(d);r.note=note||r.note;r.sentBy=UI.user;r.sentOn=0;r.file=true;
@@ -273,5 +283,29 @@ const STR={
  pt_sent:{en:'Marked done. Revert will have a look.',gu:'પૂર્ણ તરીકે નોંધાયું. Revert જોઈ લેશે.',hi:'पूरा दर्ज हुआ। Revert देख लेगा।'},pt_closed:{en:'Done recently',gu:'હાલમાં પૂરા થયેલા',hi:'हाल में पूरे हुए'},
  pt_room:{en:'Room',gu:'રૂમ',hi:'कमरा'},pt_site:{en:'Whole site',gu:'આખી સાઇટ',hi:'पूरी साइट'},pt_from:{en:'From Revert',gu:'Revert તરફથી',hi:'Revert की ओर से'},pt_no:{en:'Point',gu:'મુદ્દો',hi:'बिंदु'},
  q_photo:{en:'Photo attached',gu:'ફોટો જોડાયો',hi:'फ़ोटो जुड़ी'},q_hint:{en:'Type here, or send a photo',gu:'અહીં લખો, અથવા ફોટો મોકલો',hi:'यहाँ लिखें, या फ़ोटो भेजें'},q_only:{en:'Photo',gu:'ફોટો',hi:'फ़ोटो'},
+ pm_title:{en:'Conversation',gu:'વાતચીત',hi:'बातचीत'},pm_none:{en:'No message yet. Write, send a photo or a voice note.',gu:'હજુ કોઈ સંદેશ નથી. લખો, ફોટો કે વોઇસ નોટ મોકલો.',hi:'अभी कोई संदेश नहीं। लिखें, फ़ोटो या वॉइस नोट भेजें।'},
+ pm_type:{en:'Write a message',gu:'સંદેશ લખો',hi:'संदेश लिखें'},pm_send:{en:'Send',gu:'મોકલો',hi:'भेजें'},pm_voice:{en:'Voice note',gu:'વોઇસ નોટ',hi:'वॉइस नोट'},pm_photo:{en:'Photo',gu:'ફોટો',hi:'फ़ोटो'},
+ pm_rec:{en:'Recording…',gu:'રેકોર્ડ થાય છે…',hi:'रिकॉर्ड हो रहा है…'},pm_cancel:{en:'Cancel',gu:'રદ કરો',hi:'रद्द करें'},pm_nomic:{en:'This device cannot record here.',gu:'આ ફોન અહીં રેકોર્ડ કરી શકતો નથી.',hi:'यह फ़ोन यहाँ रिकॉर्ड नहीं कर सकता।'},
+ pm_denied:{en:'Allow the microphone to send a voice note.',gu:'વોઇસ નોટ માટે માઇક્રોફોનની પરવાનગી આપો.',hi:'वॉइस नोट के लिए माइक्रोफ़ोन की अनुमति दें।'},pm_empty:{en:'Write something, or add a photo.',gu:'કંઈક લખો અથવા ફોટો ઉમેરો.',hi:'कुछ लिखें या फ़ोटो जोड़ें।'},
  c_look:{en:'Please have a look',gu:'કૃપા કરીને જુઓ',hi:'कृपया देखें'},c_done:{en:'Mark as done',gu:'થઈ ગયું',hi:'हो गया'},c_hi:{en:'Welcome',gu:'સ્વાગત છે',hi:'स्वागत है'},c_sub:{en:'Your home, one step at a time.',gu:'તમારું ઘર, એક એક પગલે.',hi:'आपका घर, एक-एक क़दम।'}};
 const tr=(k,l)=>(STR[k]||{})[l]||(STR[k]||{}).en||k;
+/* an agency in a choice: its name and the person one calls there */
+const agLbl=a=>{if(!a)return '';const pp=(a.people||[])[0];return a.n+(pp&&pp.n&&pp.n.toLowerCase()!==String(a.n).toLowerCase()?' · '+pp.n:'')};
+/* a phase of a trade's work, by its id (Setup > Trades) */
+const phN=(t,id)=>{const x=(PH[t]||[]).find(y=>String(y.id)===String(id));return x?x.n:''};
+/* a line in its trade's stages: the one it is at, its number, how many there are; the ones before it are done */
+const stageOf=l=>{const phs=PH[l.t]||[];if(!phs.length)return null;const i=phs.findIndex(x=>String(x.id)===String(l.ph));return {phs,i,n:phs.length,name:i>=0?phs[i].n:''}};
+const stageTxt=l=>{const g=stageOf(l);if(!g)return '';if(l.st==='done')return 'all '+g.n+' stages done';if(g.i<0||l.st==='ns')return '';return g.name+' · stage '+(g.i+1)+' of '+g.n};
+const secsTxt=n=>{n=Math.max(0,Math.round(n||0));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')};
+/* a voice note, recorded in the browser or the app's web view, one at a time */
+const VOICE={on:false,pt:null,secs:0,rec:null,chunks:[],stream:null,timer:null,t0:0,
+ start(pt,ok,bad){if(this.on)return;const md=navigator.mediaDevices;if(!md||!md.getUserMedia||typeof MediaRecorder==='undefined')return bad('nomic');
+  md.getUserMedia({audio:true}).then(stream=>{const types=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'],type=types.find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))||'';
+   const rec=type?new MediaRecorder(stream,{mimeType:type}):new MediaRecorder(stream);Object.assign(this,{on:true,pt,secs:0,rec,chunks:[],stream,t0:Date.now()});
+   rec.ondataavailable=e=>{if(e.data&&e.data.size)this.chunks.push(e.data)};rec.start(500);
+   this.timer=setInterval(()=>{this.secs=(Date.now()-this.t0)/1000;const el=document.querySelector('[data-rec]');if(el)el.textContent=secsTxt(this.secs);if(this.secs>=180)this.stop(this._done)},250);ok()}).catch(()=>bad('denied'))},
+ stop(done){if(!this.on)return;this._done=done;const rec=this.rec,secs=(Date.now()-this.t0)/1000;clearInterval(this.timer);
+  rec.onstop=()=>{const blob=new Blob(this.chunks,{type:rec.mimeType||'audio/webm'});this.reset();if(!done||!blob.size)return;
+   const r=new FileReader();r.onload=()=>done({b64:String(r.result).split(',')[1]||'',mime:blob.type||'audio/webm',secs:Math.max(1,Math.round(secs)),url:URL.createObjectURL(blob)});r.readAsDataURL(blob)};
+  try{rec.stop()}catch(e){this.reset()}},
+ reset(){try{(this.stream&&this.stream.getTracks()||[]).forEach(t=>t.stop())}catch(e){}clearInterval(this.timer);Object.assign(this,{on:false,pt:null,secs:0,rec:null,chunks:[],stream:null,_done:null})}};

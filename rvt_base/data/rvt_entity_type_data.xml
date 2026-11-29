@@ -4,7 +4,7 @@
     <record id="entity_type_living" model="rvt.entity.type">
         <field name="name">Living room</field>
         <field name="site_kind">home</field>
-        <field name="trade_ids" eval="[(6, 0, [ref('trade_civ'), ref('trade_tile'), ref('trade_elec'), ref('trade_pop'), ref('trade_carp'), ref('trade_col'), ref('trade_alu'), ref('trade_ac'), ref('trade_av'), ref('trade_sf'), ref('trade_soft')])]"/>
+        <field name="trade_ids" eval="[(6, 0, [ref('trade_civ'), ref('trade_tile'), ref('trade_elec'), ref('trade_pop'), ref('trade_carp'), ref('trade_col'), ref('trade_alu'), ref('trade_glass'), ref('trade_ac'), ref('trade_av'), ref('trade_sf'), ref('trade_soft')])]"/>
         <field name="sequence">10</field>
     </record>
     <record id="entity_type_dining" model="rvt.entity.type">
@@ -22,19 +22,19 @@
     <record id="entity_type_bedroom" model="rvt.entity.type">
         <field name="name">Bedroom</field>
         <field name="site_kind">home</field>
-        <field name="trade_ids" eval="[(6, 0, [ref('trade_tile'), ref('trade_elec'), ref('trade_pop'), ref('trade_carp'), ref('trade_col'), ref('trade_alu'), ref('trade_ac'), ref('trade_soft')])]"/>
+        <field name="trade_ids" eval="[(6, 0, [ref('trade_tile'), ref('trade_elec'), ref('trade_pop'), ref('trade_carp'), ref('trade_col'), ref('trade_alu'), ref('trade_glass'), ref('trade_ac'), ref('trade_soft')])]"/>
         <field name="sequence">40</field>
     </record>
     <record id="entity_type_master_bedroom" model="rvt.entity.type">
         <field name="name">Master bedroom</field>
         <field name="site_kind">home</field>
-        <field name="trade_ids" eval="[(6, 0, [ref('trade_tile'), ref('trade_elec'), ref('trade_pop'), ref('trade_carp'), ref('trade_col'), ref('trade_alu'), ref('trade_ac'), ref('trade_av'), ref('trade_soft')])]"/>
+        <field name="trade_ids" eval="[(6, 0, [ref('trade_tile'), ref('trade_elec'), ref('trade_pop'), ref('trade_carp'), ref('trade_col'), ref('trade_alu'), ref('trade_glass'), ref('trade_ac'), ref('trade_av'), ref('trade_soft')])]"/>
         <field name="sequence">50</field>
     </record>
     <record id="entity_type_toilet" model="rvt.entity.type">
         <field name="name">Toilet</field>
         <field name="site_kind">home</field>
-        <field name="trade_ids" eval="[(6, 0, [ref('trade_civ'), ref('trade_tile'), ref('trade_stone'), ref('trade_elec'), ref('trade_plmb'), ref('trade_pop'), ref('trade_alu')])]"/>
+        <field name="trade_ids" eval="[(6, 0, [ref('trade_civ'), ref('trade_tile'), ref('trade_stone'), ref('trade_elec'), ref('trade_plmb'), ref('trade_pop'), ref('trade_alu'), ref('trade_glass')])]"/>
         <field name="sequence">60</field>
     </record>
     <record id="entity_type_pooja" model="rvt.entity.type">
@@ -44,16 +44,28 @@
         <field name="sequence">70</field>
     </record>
     <record id="entity_type_balcony" model="rvt.entity.type">
-        <field name="name">Balcony / wash area</field>
+        <field name="name">Balcony</field>
         <field name="site_kind">home</field>
-        <field name="trade_ids" eval="[(6, 0, [ref('trade_civ'), ref('trade_tile'), ref('trade_elec'), ref('trade_plmb'), ref('trade_col'), ref('trade_fab')])]"/>
+        <field name="trade_ids" eval="[(6, 0, [ref('trade_civ'), ref('trade_tile'), ref('trade_elec'), ref('trade_plmb'), ref('trade_col'), ref('trade_fab'), ref('trade_bnet')])]"/>
         <field name="sequence">80</field>
     </record>
+    <record id="entity_type_wash" model="rvt.entity.type">
+        <field name="name">Wash area</field>
+        <field name="site_kind">home</field>
+        <field name="trade_ids" eval="[(6, 0, [ref('trade_civ'), ref('trade_tile'), ref('trade_elec'), ref('trade_plmb'), ref('trade_col'), ref('trade_fab'), ref('trade_bnet')])]"/>
+        <field name="sequence">85</field>
+    </record>
     <record id="entity_type_passage" model="rvt.entity.type">
-        <field name="name">Passage / foyer</field>
+        <field name="name">Passage</field>
         <field name="site_kind">home</field>
         <field name="trade_ids" eval="[(6, 0, [ref('trade_tile'), ref('trade_elec'), ref('trade_pop'), ref('trade_carp'), ref('trade_col')])]"/>
         <field name="sequence">90</field>
+    </record>
+    <record id="entity_type_foyer" model="rvt.entity.type">
+        <field name="name">Foyer</field>
+        <field name="site_kind">home</field>
+        <field name="trade_ids" eval="[(6, 0, [ref('trade_tile'), ref('trade_elec'), ref('trade_pop'), ref('trade_carp'), ref('trade_col')])]"/>
+        <field name="sequence">95</field>
     </record>
     <record id="entity_type_staircase" model="rvt.entity.type">
         <field name="name">Staircase</field>
@@ -62,22 +74,29 @@
         <field name="sequence">100</field>
     </record>
     <record id="entity_type_garden" model="rvt.entity.type">
-        <field name="name">Garden / backyard</field>
+        <field name="name">Garden</field>
         <field name="site_kind">home</field>
         <field name="trade_ids" eval="[(6, 0, [ref('trade_civ'), ref('trade_elec'), ref('trade_plmb'), ref('trade_fab'), ref('trade_land')])]"/>
         <field name="is_extra" eval="True"/>
         <field name="sequence">110</field>
     </record>
+    <record id="entity_type_backyard" model="rvt.entity.type">
+        <field name="name">Backyard</field>
+        <field name="site_kind">home</field>
+        <field name="trade_ids" eval="[(6, 0, [ref('trade_civ'), ref('trade_elec'), ref('trade_plmb'), ref('trade_fab'), ref('trade_land')])]"/>
+        <field name="is_extra" eval="True"/>
+        <field name="sequence">115</field>
+    </record>
     <record id="entity_type_cabin" model="rvt.entity.type">
         <field name="name">Cabin</field>
         <field name="site_kind">office</field>
-        <field name="trade_ids" eval="[(6, 0, [ref('trade_tile'), ref('trade_elec'), ref('trade_pop'), ref('trade_carp'), ref('trade_col'), ref('trade_alu'), ref('trade_ac'), ref('trade_av'), ref('trade_sf')])]"/>
+        <field name="trade_ids" eval="[(6, 0, [ref('trade_tile'), ref('trade_elec'), ref('trade_pop'), ref('trade_carp'), ref('trade_col'), ref('trade_alu'), ref('trade_glass'), ref('trade_ac'), ref('trade_av'), ref('trade_sf')])]"/>
         <field name="sequence">120</field>
     </record>
     <record id="entity_type_conference" model="rvt.entity.type">
         <field name="name">Conference / board room</field>
         <field name="site_kind">office</field>
-        <field name="trade_ids" eval="[(6, 0, [ref('trade_tile'), ref('trade_elec'), ref('trade_pop'), ref('trade_carp'), ref('trade_col'), ref('trade_alu'), ref('trade_ac'), ref('trade_av'), ref('trade_sf'), ref('trade_soft')])]"/>
+        <field name="trade_ids" eval="[(6, 0, [ref('trade_tile'), ref('trade_elec'), ref('trade_pop'), ref('trade_carp'), ref('trade_col'), ref('trade_alu'), ref('trade_glass'), ref('trade_ac'), ref('trade_av'), ref('trade_sf'), ref('trade_soft')])]"/>
         <field name="sequence">130</field>
     </record>
     <record id="entity_type_workstation" model="rvt.entity.type">
@@ -89,7 +108,7 @@
     <record id="entity_type_reception" model="rvt.entity.type">
         <field name="name">Reception / waiting</field>
         <field name="site_kind">office</field>
-        <field name="trade_ids" eval="[(6, 0, [ref('trade_tile'), ref('trade_stone'), ref('trade_elec'), ref('trade_pop'), ref('trade_carp'), ref('trade_col'), ref('trade_alu'), ref('trade_ac'), ref('trade_av'), ref('trade_sf')])]"/>
+        <field name="trade_ids" eval="[(6, 0, [ref('trade_tile'), ref('trade_stone'), ref('trade_elec'), ref('trade_pop'), ref('trade_carp'), ref('trade_col'), ref('trade_alu'), ref('trade_glass'), ref('trade_ac'), ref('trade_av'), ref('trade_sf')])]"/>
         <field name="sequence">150</field>
     </record>
     <record id="entity_type_pantry" model="rvt.entity.type">
@@ -107,13 +126,13 @@
     <record id="entity_type_consulting" model="rvt.entity.type">
         <field name="name">Consulting room</field>
         <field name="site_kind">clinic</field>
-        <field name="trade_ids" eval="[(6, 0, [ref('trade_tile'), ref('trade_elec'), ref('trade_plmb'), ref('trade_pop'), ref('trade_carp'), ref('trade_col'), ref('trade_alu'), ref('trade_ac'), ref('trade_av'), ref('trade_sf')])]"/>
+        <field name="trade_ids" eval="[(6, 0, [ref('trade_tile'), ref('trade_elec'), ref('trade_plmb'), ref('trade_pop'), ref('trade_carp'), ref('trade_col'), ref('trade_alu'), ref('trade_glass'), ref('trade_ac'), ref('trade_av'), ref('trade_sf')])]"/>
         <field name="sequence">180</field>
     </record>
     <record id="entity_type_procedure" model="rvt.entity.type">
         <field name="name">Procedure room</field>
         <field name="site_kind">clinic</field>
-        <field name="trade_ids" eval="[(6, 0, [ref('trade_civ'), ref('trade_tile'), ref('trade_elec'), ref('trade_plmb'), ref('trade_pop'), ref('trade_carp'), ref('trade_col'), ref('trade_alu'), ref('trade_ac')])]"/>
+        <field name="trade_ids" eval="[(6, 0, [ref('trade_civ'), ref('trade_tile'), ref('trade_elec'), ref('trade_plmb'), ref('trade_pop'), ref('trade_carp'), ref('trade_col'), ref('trade_alu'), ref('trade_glass'), ref('trade_ac')])]"/>
         <field name="sequence">190</field>
     </record>
     <record id="entity_type_lab" model="rvt.entity.type">
@@ -125,7 +144,7 @@
     <record id="entity_type_terrace" model="rvt.entity.type">
         <field name="name">Terrace</field>
         <field name="site_kind">other</field>
-        <field name="trade_ids" eval="[(6, 0, [ref('trade_civ'), ref('trade_tile'), ref('trade_elec'), ref('trade_plmb'), ref('trade_col'), ref('trade_fab')])]"/>
+        <field name="trade_ids" eval="[(6, 0, [ref('trade_civ'), ref('trade_tile'), ref('trade_elec'), ref('trade_plmb'), ref('trade_col'), ref('trade_fab'), ref('trade_bnet')])]"/>
         <field name="is_extra" eval="True"/>
         <field name="sequence">210</field>
     </record>
@@ -146,7 +165,7 @@
     <record id="entity_type_guest_room" model="rvt.entity.type">
         <field name="name">Guest room</field>
         <field name="site_kind">home</field>
-        <field name="trade_ids" eval="[(6, 0, [ref('trade_tile'), ref('trade_elec'), ref('trade_pop'), ref('trade_carp'), ref('trade_col'), ref('trade_alu'), ref('trade_ac'), ref('trade_soft')])]"/>
+        <field name="trade_ids" eval="[(6, 0, [ref('trade_tile'), ref('trade_elec'), ref('trade_pop'), ref('trade_carp'), ref('trade_col'), ref('trade_alu'), ref('trade_glass'), ref('trade_ac'), ref('trade_soft')])]"/>
         <field name="is_extra" eval="True"/>
         <field name="sequence">240</field>
     </record>
@@ -180,7 +199,7 @@
     <record id="entity_type_whole_site" model="rvt.entity.type">
         <field name="name">Whole site</field>
         <field name="site_kind">other</field>
-        <field name="trade_ids" eval="[(6, 0, [ref('trade_civ'), ref('trade_elec'), ref('trade_plmb'), ref('trade_col'), ref('trade_av')])]"/>
+        <field name="trade_ids" eval="[(6, 0, [ref('trade_civ'), ref('trade_elec'), ref('trade_plmb'), ref('trade_col'), ref('trade_av'), ref('trade_hk'), ref('trade_pest')])]"/>
         <field name="is_whole_site" eval="True"/>
         <field name="sequence">290</field>
     </record>

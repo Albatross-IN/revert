@@ -89,7 +89,11 @@ class ProjectProject(models.Model):
         }
 
     def _rvt_line_label(self, line):
-        return "%s · %s" % (line.parent_id.name, line.rvt_trade_id.name)
+        """"Kitchen · Electrical", and the stage it is at while it is worked on or waits: "(Wiring)"."""
+        label = "%s · %s" % (line.parent_id.name, line.rvt_trade_id.name)
+        if line.rvt_phase_id and line.rvt_work_state in ("working", "waiting"):
+            label += " (%s)" % line.rvt_phase_id.name
+        return label
 
     # ------------------------------------------------------------------
     # blockers
@@ -273,7 +277,7 @@ class ProjectProject(models.Model):
         from odoo.addons.rvt_base.models.res_users import SECTION_ACCESS
         access = user.rvt_access()
         allowed = lambda item: SECTION_ACCESS.get(item.get("section")) in (None, *access)
-        projects = self.search([("rvt_onboarded", "=", True)], order="id")
+        projects = self.search([("rvt_onboarded", "=", True), ("rvt_completed", "=", False)], order="id")
         for project in projects:
             picture = (pictures or {}).get(project.id) or project.rvt_picture()
             for item in picture["next"]["revert"]:

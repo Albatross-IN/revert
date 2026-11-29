@@ -155,6 +155,29 @@ class RvtDeskController(http.Controller):
         ])
 
 
+    @http.route(DESK_URL + "/pmsg/<int:message_id>/file", type="http", auth="user")
+    def desk_point_message_file(self, message_id, size=None, **kw):
+        """The photo or the voice note of a message on a point, read with the person's own rights."""
+        if not _is_staff(request.env.user):
+            return request.not_found()
+        message = request.env["rvt.point.message"].browse(message_id).exists()
+        try:
+            message.check_access("read")
+            message.point_id.check_access("read")
+        except Exception:  # noqa: BLE001
+            return request.not_found()
+        message = message.sudo()
+        if not message or not message.file:
+            return request.not_found()
+        content = message.file.content
+        if message.kind == "photo":
+            content = sized(content, size)
+        return request.make_response(content, headers=[
+            ("Content-Type", message.mimetype or guess_mimetype(content, default="application/octet-stream")),
+            ("Cache-Control", "private, max-age=86400"),
+        ])
+
+
 class RvtHome(Home):
 
     @http.route()

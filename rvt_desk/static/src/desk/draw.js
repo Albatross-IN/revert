@@ -31,7 +31,7 @@ const skyline=()=>`<div class="skyl" aria-hidden="true">${['home','office','clin
 const LOGOD=LOGO.replace(/<path /g,'<path pathLength="1" ');
 
 /* ---------- the living plan ---------- */
-const RW={'Living room':3,'Dining':2,'Kitchen':2.2,'Master bedroom':2.6,'Bedroom':2.2,'Toilet':1.1,'Pooja room':1.1,'Balcony / wash area':1.4,'Passage / foyer':1.3,'Staircase':1.2,'Garden / backyard':2.6,
+const RW={'Living room':3,'Dining':2,'Kitchen':2.2,'Master bedroom':2.6,'Bedroom':2.2,'Toilet':1.1,'Pooja room':1.1,'Balcony / wash area':1.4,'Passage / foyer':1.3,'Balcony':1.4,'Wash area':1.1,'Passage':1.3,'Foyer':1.2,'Backyard':2.4,'Garden':2.6,'Staircase':1.2,'Garden / backyard':2.6,
  'Cabin':1.7,'Conference / board room':2.6,'Workstation area':3.2,'Reception / waiting':2.2,'Pantry':1.4,'Server / store room':1.1,'Consulting room':2.1,'Procedure room':2.1,'Lab':1.7,'Other room':1.6};
 function planRects(p){const rooms=p.ents.filter(e=>e.ty!=='Whole site'),n=rooms.length;if(!n)return [];
  const wt=e=>RW[e.ty]||1.6,R=n<=2?1:n<=5?2:n<=10?3:4,tot=rooms.reduce((s,e)=>s+wt(e),0),rows=[];let cur=[],acc=0;
@@ -43,7 +43,7 @@ function planView(p,dev,o){o=o||{};const rs=planRects(p),ws=p.ents.find(e=>e.ty=
  const bot=rs.length?Math.max(...rs.map(r=>r.y+r.h)):16,H=bot+(ws?50:22),linesOf=e=>p.lines.filter(l=>l.e===e.id&&(!o.ag||lineAg(p,l)===o.ag));
  const dots=(ls,x,y)=>ls.map((l,k)=>`<circle class="pd ${l.st==='ns'&&!lineAg(p,l)?'und':l.st}" cx="${(x+k*9).toFixed(1)}" cy="${y.toFixed(1)}" r="3"/>`).join('');
  const act=e=>o.ro?'':`data-a="room" data-v="${p.id}|${e.id}" role="button" tabindex="0"`;
- const rooms=rs.map((r,i)=>{const ls=linesOf(r.e),st=roomState(ls),done=ls.filter(l=>l.st==='done').length,out=r.e.ty==='Garden / backyard',op=o.ag?0:DB.points.filter(x=>x.pid===p.id&&x.st==='open'&&x.e===r.e.id).length;
+ const rooms=rs.map((r,i)=>{const ls=linesOf(r.e),st=roomState(ls),done=ls.filter(l=>l.st==='done').length,out=/^(Garden|Backyard)/.test(r.e.ty),op=o.ag?0:DB.points.filter(x=>x.pid===p.id&&x.st==='open'&&x.e===r.e.id).length;
   const fill=st==='work'?`url(#${id}w)`:st==='wait'?`url(#${id}a)`:null,cx=r.x+r.w/2,dx=r.x+11,yb=r.y+r.h,per=Math.max(6,Math.floor((r.w-14)/5.4)),words=r.e.n.toUpperCase().split(' '),tl=[''];
   words.forEach(w=>{const c=tl[tl.length-1];if((c+' '+w).trim().length>per&&c&&tl.length<2)tl.push(w);else tl[tl.length-1]=(c+' '+w).trim()});
   const door=r.bot&&!r.top?`M${dx} ${r.y}v12M${dx} ${r.y+12}a12 12 0 0 0 12-12`:`M${dx} ${yb}v-12M${dx} ${yb-12}a12 12 0 0 1 12 12`;

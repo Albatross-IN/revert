@@ -28,7 +28,7 @@ TOUR = """
         if (!q('[data-a="obmulti"][aria-pressed="true"]')) throw new Error('the person onboarding is not pre-ticked on the team');
         act('obgo', '3'); await sleep(100);
         act('obpreset', '2 BHK'); await sleep(100);
-        if (document.querySelectorAll('.entrow').length !== 9) throw new Error('2 BHK should propose 9 rooms (8 and the whole site), got ' + document.querySelectorAll('.entrow').length);
+        if (document.querySelectorAll('.entrow').length !== 10) throw new Error('2 BHK should propose 10 rooms (9 and the whole site), got ' + document.querySelectorAll('.entrow').length);
         act('obgo', '4'); await sleep(100);
         act('obgo', '5'); await sleep(150);
         if (!document.querySelectorAll('.drow.on').length) throw new Error('no drawing is proposed in step 5');
@@ -62,6 +62,8 @@ TOUR = """
         // the date comes from the calendar: the ninth day from today, in this month or the next
         if (!q('.ovl .drop.pht')) throw new Error('no clear button for the photo of the issue');
         click(q('.ovl [data-a="cal"]')); await sleep(200);
+        // it opens on the month of the date already chosen: at the end of a month that is the next one
+        if (!q('.calw .cd.now') && q('.calw [data-a="calmo"][data-v="-1"]')) { click(q('.calw [data-a="calmo"][data-v="-1"]')); await sleep(200); }
         if (document.querySelectorAll('.calw .cd').length < 28 || !q('.calw .cd.now')) throw new Error('the calendar did not open on this month');
         const pickDay = async (n, mark) => {
             // the day is in the month shown, the one after, or the one before
@@ -230,7 +232,7 @@ class TestDeskBrowser(HttpCase):
         self.assertEqual(project.rvt_coordinator_ids, self.coordinator)
         self.assertIn("principal", project.rvt_principal_id.rvt_roles(), "the wizard starts with the real principal")
         self.assertEqual(project.rvt_site_label, "2 BHK")
-        self.assertEqual(len(project.rvt_entity_ids), 9)
+        self.assertEqual(len(project.rvt_entity_ids), 10, "the balcony and the wash area are two rooms (30 Nov 2026)")
         self.assertEqual(len(project.rvt_trade_plan_ids), 7)
         drawings = project.rvt_drawing_ids
         self.assertTrue(drawings, "step 5 put the ticked standard drawings on the list")

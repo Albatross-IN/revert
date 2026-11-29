@@ -11,7 +11,7 @@ class TestOnboard(RvtCommon):
     def test_preset_proposal(self):
         proposal = self.Project.with_user(self.coordinator).rvt_onboard_proposal(self.preset_3bhk.id)
         names = [e["name"] for e in proposal["entities"]]
-        self.assertEqual(len(names), 13)
+        self.assertEqual(len(names), 14)
         self.assertEqual(names[-1], "Whole site")
         usual = self.env["rvt.trade"].browse(proposal["usual_trade_ids"]).mapped("code")
         self.assertEqual(set(usual), {"civ", "tile", "elec", "plmb", "pop", "carp", "col"})
@@ -37,8 +37,8 @@ class TestOnboard(RvtCommon):
         self.assertEqual(project.rvt_client_contact_ids.phone, "+91 98250 70011")
         self.assertEqual(project.rvt_client_contact_ids.parent_id, project.rvt_client_id)
         # one task per entity
-        self.assertEqual(result["entities_created"], 13)
-        self.assertEqual(len(project.rvt_entity_ids), 13)
+        self.assertEqual(result["entities_created"], 14)
+        self.assertEqual(len(project.rvt_entity_ids), 14)
         self.assertFalse(project.rvt_entity_ids.filtered("parent_id"))
         # trade plan
         plan = {p.trade_id.code: p for p in project.rvt_trade_plan_ids}
@@ -93,7 +93,7 @@ class TestOnboard(RvtCommon):
         project, _ = self.onboard()
         state = project.with_user(self.coordinator).rvt_onboard_state()
         self.assertTrue(state["onboarded"])
-        self.assertEqual(len(state["entities"]), 13)
+        self.assertEqual(len(state["entities"]), 14)
         living = next(e for e in state["entities"] if e["name"] == "Living room")
         carp, civ = self.trade["carp"].id, self.trade["civ"].id
         self.assertIn([living["key"], carp], state["ticks"])

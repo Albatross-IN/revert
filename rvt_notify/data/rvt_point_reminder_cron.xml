@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- Every morning (about 10:00 in India): open points remind their agency until their date. -->
+    <record id="cron_point_remind_due" model="ir.cron">
+        <field name="name">Revert: remind agencies of their open points</field>
+        <field name="model_id" ref="rvt_mom.model_rvt_point"/>
+        <field name="state">code</field>
+        <field name="code">model._rvt_cron_remind_due()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="nextcall" eval="(DateTime.now() + timedelta(days=1)).strftime('%Y-%m-%d 04:30:00')"/>
+        <field name="active" eval="True"/>
+    </record>
+    <record id="param_point_remind_days" model="ir.config_parameter">
+        <field name="key">rvt.point_remind_days</field>
+        <field name="value">2</field>
+    </record>
+</odoo>

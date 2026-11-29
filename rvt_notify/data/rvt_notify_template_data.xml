@@ -197,4 +197,35 @@
         <field name="lang">hi</field>
         <field name="text">{site}: बिंदु {no} “{text}” में बदलाव चाहिए: {note}. काम करके नई फ़ोटो के साथ फिर से पूरा दर्ज करें।</field>
     </record>
+    <!-- 30 Nov 2026: an open point reminds its agency by itself; a message on a point tells the other side -->
+    <record id="tpl_point_due_en" model="rvt.notify.template">
+        <field name="event">point_due</field>
+        <field name="lang">en</field>
+        <field name="text">Reminder · {site}: point {no} “{text}” is to be finished by {date}. When it is done, mark it done in the Revert app with a photo.</field>
+    </record>
+    <record id="tpl_point_due_gu" model="rvt.notify.template">
+        <field name="event">point_due</field>
+        <field name="lang">gu</field>
+        <field name="text">યાદ અપાવવા · {site}: મુદ્દો {no} “{text}” {date} સુધીમાં પૂરો કરવાનો છે. કામ પૂરું થાય ત્યારે Revert એપમાં ફોટા સાથે પૂર્ણ તરીકે નોંધશો.</field>
+    </record>
+    <record id="tpl_point_due_hi" model="rvt.notify.template">
+        <field name="event">point_due</field>
+        <field name="lang">hi</field>
+        <field name="text">याद दिलाने के लिए · {site}: बिंदु {no} “{text}” {date} तक पूरा करना है। काम पूरा होने पर Revert ऐप में फ़ोटो के साथ पूरा दर्ज करें।</field>
+    </record>
+    <record id="tpl_point_msg_en" model="rvt.notify.template">
+        <field name="event">point_msg</field>
+        <field name="lang">en</field>
+        <field name="text">{site}: {by} on point {no} “{text}”: {msg}</field>
+    </record>
+    <record id="tpl_point_msg_gu" model="rvt.notify.template">
+        <field name="event">point_msg</field>
+        <field name="lang">gu</field>
+        <field name="text">{site}: મુદ્દો {no} “{text}” પર {by} નો સંદેશ: {msg}. જવાબ આપવા Revert એપ ખોલો.</field>
+    </record>
+    <record id="tpl_point_msg_hi" model="rvt.notify.template">
+        <field name="event">point_msg</field>
+        <field name="lang">hi</field>
+        <field name="text">{site}: बिंदु {no} “{text}” पर {by} का संदेश: {msg}. जवाब देने के लिए Revert ऐप खोलें।</field>
+    </record>
 </odoo>

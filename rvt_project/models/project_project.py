@@ -45,6 +45,10 @@ class ProjectProject(models.Model):
     # ---- onboarding ----------------------------------------------------
     rvt_onboarded = fields.Boolean(string="Onboarded", copy=False, tracking=True, index=True)
     rvt_onboarded_on = fields.Date(string="Onboarded on", copy=False)
+    # ---- the site is finished (owner's request, 30 Nov 2026): off the lists, found with the "Completed" filter
+    rvt_completed = fields.Boolean(string="Site completed", copy=False, tracking=True, index=True)
+    rvt_completed_on = fields.Date(string="Completed on", copy=False)
+    rvt_completed_by_id = fields.Many2one("res.users", string="Completed by", copy=False)
     rvt_trade_plan_ids = fields.One2many("rvt.project.trade", "project_id", string="Trade plan")
     rvt_entity_ids = fields.One2many(
         "project.task", "project_id", string="Rooms and zones", domain=[("rvt_kind", "=", "entity")])
@@ -72,6 +76,20 @@ class ProjectProject(models.Model):
         return self.rvt_principal_id | self.rvt_designer_ids | self.rvt_coordinator_ids
 
     @api.model
+    def rvt_set_completed(self, done=True):
+        """Mark the site completed, or open it again. A completed site leaves the project lists, Today and
+        the reminders; nothing on it is changed or removed."""
+        self.ensure_one()
+        self._rvt_check_staff()
+        self.check_access("read")
+        if not self.env.su:
+            self.env.user.rvt_check_access("projects")
+        vals = {"rvt_completed": bool(done)}
+        vals.update({"rvt_completed_on": self.env["rvt.config"].today(), "rvt_completed_by_id": self.env.uid} if done
+                    else {"rvt_completed_on": False, "rvt_completed_by_id": False})
+        self.sudo().write(vals)
+        return True
+
     def _rvt_check_staff(self):
         user = self.env.user
         if not (self.env.su or user.has_group("rvt_base.group_rvt_staff") or user.has_group("base.group_system")):

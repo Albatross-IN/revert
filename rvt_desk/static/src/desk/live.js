@@ -19,7 +19,7 @@ async function rpc(method,args){
 
 function applySnapshot(s){LIVE.sig=JSON.stringify(s);const m=s.masters,fill=(a,b)=>{a.length=0;b.forEach(x=>a.push(x))},clear=o=>Object.keys(o).forEach(k=>delete o[k]);
  fill(TRADES,m.trades);clear(TX);TRADES.forEach(t=>TX[t.id]=t);fill(ETYPES,m.etypes);clear(ETX);ETYPES.forEach(e=>ETX[e.n]=e);
- fill(PRESETS,m.presets);fill(EXTRAS,m.extras);fill(DEFAULT_TRADES,m.default_trades);fill(DTYPES,m.dtypes);
+ fill(PRESETS,m.presets);fill(EXTRAS,m.extras);fill(DEFAULT_TRADES,m.default_trades);fill(DTYPES,m.dtypes);clear(PH);Object.assign(PH,m.phases||{});
  if(m.templates){clear(TPL);Object.assign(TPL,m.templates)}
  const [y,mo,d]=s.today_date.split('-').map(Number);BASE=Date.UTC(y,mo-1,d);
  const t=new Date(),h=t.getHours();NOW=((h%12)||12)+':'+String(t.getMinutes()).padStart(2,'0')+(h<12?' am':' pm');
@@ -36,7 +36,9 @@ canSee=function(){return true};
 
 /* ---------- sending: in order, one at a time; then a fresh snapshot ---------- */
 const mapIds=v=>typeof v==='string'?(LIVE.ids[v]||v):Array.isArray(v)?v.map(mapIds):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,mapIds(x)])):v;
-function remapUI(){const d=UI.devs.desk;['drawer','vid'].forEach(k=>{if(LIVE.ids[d[k]])d[k]=LIVE.ids[d[k]]});if(d.sheet)Object.keys(d.sheet).forEach(k=>{if(LIVE.ids[d.sheet[k]])d.sheet[k]=LIVE.ids[d.sheet[k]]})}
+function remapUI(){const d=UI.devs.desk;['drawer','vid'].forEach(k=>{if(LIVE.ids[d[k]])d[k]=LIVE.ids[d[k]]});
+ /* a trade added from the wizard's trades step: its row follows the code the server gave it */
+ if(d.ob&&d.ob.tr)Object.keys(d.ob.tr).forEach(k=>{const n=LIVE.ids[k];if(n&&n!==k&&!d.ob.tr[n]){d.ob.tr[n]=d.ob.tr[k];delete d.ob.tr[k]}});if(d.sheet)Object.keys(d.sheet).forEach(k=>{if(LIVE.ids[d.sheet[k]])d.sheet[k]=LIVE.ids[d.sheet[k]]})}
 function sync(name,args,tmp){LIVE.queue.push({name,args,tmp});pump()}
 async function pump(){if(LIVE.busy)return;LIVE.busy=true;document.documentElement.dataset.sync='1';let failed=null;
  while(LIVE.queue.length){const o=LIVE.queue.shift();try{const r=await rpc('op',[o.name,mapIds(o.args)]);if(o.tmp&&r&&r.id)LIVE.ids[o.tmp]=r.id}catch(e){failed=e;LIVE.queue.length=0}}
@@ -49,7 +51,7 @@ async function reload(quiet){try{const s=await rpc('snapshot');if(quiet&&JSON.st
 
 /* an operation called inside another one (a release that frees waiting lines) is the server's work, not a second request */
 function wrapOP(name,send){const orig=OP[name];if(!orig)return;OP[name]=function(){LIVE.depth++;let r;try{r=orig.apply(OP,arguments)}finally{LIVE.depth--}if(!LIVE.depth)send.apply(null,[r].concat(Array.prototype.slice.call(arguments)));return r}}
-wrapOP('setLine',(r,p,l,st,x)=>sync('set_line',{line:l.id,state:st,cause:(x||{}).cause||'',ref:(x||{}).ref||'',note:(x||{}).note||'',agency:l.ag||''}));
+wrapOP('setLine',(r,p,l,st,x)=>sync('set_line',Object.assign({line:l.id,state:st,cause:(x||{}).cause||'',ref:(x||{}).ref||'',note:(x||{}).note||'',agency:l.ag||''},x&&x.ph!==undefined?{phase:x.ph||''}:{})));
 wrapOP('assign',(r,p,t,ag,by)=>sync('assign',{project:p.id,trade:t,agency:ag||'',by:by==null||isNaN(by)?7:by}));
 
 /* drawings */
@@ -64,6 +66,14 @@ wrapOP('say',(r,d,by,text)=>sync('say',{drawing:d.id,to:by,text},d.q[d.q.length-
 /* points and MOM */
 const takeImg=(...keys)=>{for(const k of keys){const g=LIVE.img[k];if(g){delete LIVE.img[k];return g.b64}}return ''};
 wrapOP('addPoint',(x,o)=>sync('add_point',{pid:o.pid,vid:o.vid||'',kind:o.kind,party:o.party||'',text:o.text,e:o.e||'',t:o.t||'',due:o.due==null?null:+o.due,photo:o.photo?takeImg('m_photo','rp_photo'):''},x.id));
+/* the conversation on a point: a line, a photo, a voice note (30 Nov 2026) */
+wrapOP('pointSay',(m,x,o)=>sync('point_say',{point:x.id,text:o.text||'',kind:o.k,secs:o.secs||0,
+ file:o.k==='photo'?takeImg('pm_photo'):o.k==='voice'?o.voice.b64:'',mime:o.k==='voice'?o.voice.mime:''}));
+pmUrl=function(m,size){if(m.url)return m.url;const id=digits(m.id);if(!id||id.length>=12)return '';return `/rvt/desk/pmsg/${id}/file${size?'?size='+size:''}`};
+/* phases of a trade's work, and a finished site */
+wrapOP('addPhase',(ph,t,n)=>sync('add_phase',{trade:t,name:n}));
+wrapOP('delPhase',(r,t,id)=>sync('del_phase',{phase:id}));
+wrapOP('complete',(r,p,on)=>sync('complete',{project:p.id,on:!!on}));
 wrapOP('closePoint',(r,x,note,photo)=>sync('close_point',{point:x.id,note:note||'',photo:photo?takeImg('cp_photo'):''}));
 wrapOP('confirmPoint',(r,x)=>sync('confirm_point',{point:x.id}));
 wrapOP('reopenPoint',(r,x)=>sync('reopen_point',{point:x.id}));
@@ -116,7 +126,7 @@ wrapA('newrev',v=>sync('new_revision',{drawing:v}));
 /* MOM: a visit is started on the server; a photo is a real photo; the PDF is the real PDF */
 const startmom0=A.startmom;A.startmom=function(v,el,dev){const had=new Set(DB.visits.map(x=>x.id));startmom0.call(A,v,el,dev);const nv=DB.visits.find(x=>!had.has(x.id));if(nv)sync('start_visit',{project:nv.pid},nv.id)};
 wrapA('finishvisit',v=>sync('finish_visit',{visit:v}));
-const FILE_TOGS={m_photo:'image/*',rp_photo:'image/*',cp_photo:'image/*',ub_doc:'image/*,application/pdf',py_proof:'image/*,application/pdf'};
+const FILE_TOGS={m_photo:'image/*',pm_photo:'image/*',rp_photo:'image/*',cp_photo:'image/*',ub_doc:'image/*,application/pdf',py_proof:'image/*,application/pdf'};
 const tog0=A.tog;A.tog=function(v,el,dev){const accept=FILE_TOGS[v];if(!accept)return tog0.call(A,v,el,dev);
  if(dev.f[v]&&LIVE.img[v]){dev.f[v]=false;dropImg(v);return}
  dev.f[v]=false;pickFile(accept,12e6,'That file is larger than 12 MB.',(file,b64)=>{dropImg(v);LIVE.img[v]={b64,name:file.name,url:/^image\//.test(file.type)?URL.createObjectURL(file):''};dev.f[v]=true;render()})};

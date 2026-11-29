@@ -32,9 +32,9 @@ class TestDesk(RvtCommon):
         snap = self.snap()
         self.assertEqual(snap["me"], "s%s" % self.coordinator.id)
         self.assertEqual(snap["today_date"], fields.Date.to_string(self.today))
-        self.assertEqual(snap["set"]["lim"], {"open": 2, "q": 1, "bill": 3, "stuck": 7})
+        self.assertEqual(snap["set"]["lim"], {"open": 2, "q": 1, "bill": 3, "stuck": 7, "remind": 2})
         masters = snap["masters"]
-        self.assertEqual(len(masters["trades"]), 15)
+        self.assertEqual(len(masters["trades"]), 19)
         carp = next(t for t in masters["trades"] if t["id"] == "carp")
         self.assertEqual((carp["n"], carp["s"], carp["gu"], carp["hi"]), ("Carpenter", "Carp", "સુથાર", "बढ़ई"))
         self.assertEqual(set(masters["default_trades"]), {"civ", "tile", "elec", "plmb", "pop", "carp", "col"})
@@ -58,7 +58,7 @@ class TestDesk(RvtCommon):
         self.assertEqual(p["principal"], "s%s" % self.principal.id)
         self.assertEqual(p["coords"], ["s%s" % self.coordinator.id])
         self.assertEqual(p["onbOn"], 0)
-        self.assertEqual(len(p["ents"]), 13)
+        self.assertEqual(len(p["ents"]), 14)
         self.assertEqual(p["ents"][-1]["n"], "Whole site")
         plan = {x["t"]: x for x in p["plan"]}
         self.assertEqual(plan["carp"]["ag"], "a%s" % self.ag_carp.id)

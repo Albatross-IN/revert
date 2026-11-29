@@ -14,7 +14,7 @@ every send is logged with its outcome.
 test copy of the database whatever the switch says: such messages are
 logged as held.
 """,
-    "version": "20.0.1.4.0",
+    "version": "20.0.1.5.0",
     "category": "Services/Project",
     "license": "LGPL-3",
     "author": "Albatross",
@@ -23,6 +23,7 @@ logged as held.
     "data": [
         "security/ir.access.csv",
         "data/rvt_notify_template_data.xml",
+        "data/rvt_point_reminder_cron.xml",
         "views/rvt_notify_views.xml",
         "views/owa_access_views.xml",
     ],

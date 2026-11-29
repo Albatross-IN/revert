@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- 30 Nov 2026, owner's request: the stages of electrical work, so a line says where it stands.
+         Other trades get theirs in Setup > Trades. -->
+    <record id="phase_elec_jari" model="rvt.trade.phase">
+        <field name="trade_id" ref="trade_elec"/>
+        <field name="name">Jari work</field>
+        <field name="sequence">10</field>
+    </record>
+    <record id="phase_elec_wiring" model="rvt.trade.phase">
+        <field name="trade_id" ref="trade_elec"/>
+        <field name="name">Wiring</field>
+        <field name="sequence">20</field>
+    </record>
+    <record id="phase_elec_light" model="rvt.trade.phase">
+        <field name="trade_id" ref="trade_elec"/>
+        <field name="name">Light fitting</field>
+        <field name="sequence">30</field>
+    </record>
+    <record id="phase_elec_switch" model="rvt.trade.phase">
+        <field name="trade_id" ref="trade_elec"/>
+        <field name="name">Switch board fitting</field>
+        <field name="sequence">40</field>
+    </record>
+</odoo>

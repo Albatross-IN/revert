@@ -74,7 +74,7 @@ class TestRoles(ApiCase):
     def test_staff_endpoints_one_by_one(self):
         token = self.token(self.coordinator)
         pid = self.project.id
-        self.assertEqual(len(self.get("/masters", token).json()["trades"]), 15)
+        self.assertEqual(len(self.get("/masters", token).json()["trades"]), 19)
         self.assertTrue(self.get("/me/today", token).json())
         rows = self.get("/projects", token).json()
         self.assertIn(pid, [r["project_id"] for r in rows])
@@ -82,8 +82,8 @@ class TestRoles(ApiCase):
         self.assertEqual(picture["project_id"], pid)
         self.assertIn("blockers", picture)
         grid = self.get("/projects/%s/grid" % pid, token).json()
-        self.assertEqual(len(grid["entities"]), 13)
-        self.assertEqual(len(self.get("/onboarding/proposal?preset_id=%s" % self.preset_3bhk.id, token).json()["entities"]), 13)
+        self.assertEqual(len(grid["entities"]), 14)
+        self.assertEqual(len(self.get("/onboarding/proposal?preset_id=%s" % self.preset_3bhk.id, token).json()["entities"]), 14)
         self.assertTrue(self.get("/projects/%s/onboarding" % pid, token).json()["onboarded"])
         added = self.post("/onboarding", {"project_id": pid, "entities": [{"key": "s", "name": "Study", "entity_type_id": self.env.ref("rvt_base.entity_type_study").id}]}, token)
         self.assertEqual(added.json()["entities_created"], 1)

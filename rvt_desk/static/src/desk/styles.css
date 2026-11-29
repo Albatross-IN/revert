@@ -582,3 +582,56 @@ html[data-nacc~="grid"] [data-a="savecell"],html[data-nacc~="grid"] [data-a="mar
 html[data-nacc~="setup"] [data-a="setting"],html[data-nacc~="setup"] [data-a="limit"],html[data-nacc~="setup"] [data-a="roletog"],html[data-nacc~="setup"] [data-a="acctog"],html[data-nacc~="setup"] [data-a="ettoggle"],html[data-nacc~="setup"] [data-a="dtflag"],html[data-nacc~="setup"] [data-a="sheet"][data-v="addtrade"]{display:none!important}
 /* the wizard's buttons on the right: Save changes beside Next on steps 1-2 when a configured project is edited */
 .obf .obr{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+/* the conversation on a point (30 Nov 2026): bubbles as on WhatsApp, photos, voice notes, the recorder */
+.pmc{display:flex;flex-direction:column;gap:8px;margin-top:14px;min-width:0}
+.pml{display:flex;flex-direction:column;gap:6px;max-height:340px;overflow-y:auto;padding:2px}
+.pm{display:flex;min-width:0}
+.pm.me{justify-content:flex-end}
+.pmb{max-width:84%;min-width:0;background:var(--pane-hi);border:1px solid var(--hair);border-radius:14px 14px 14px 4px;padding:7px 10px;display:flex;flex-direction:column;gap:4px}
+.pm.me .pmb{background:var(--ok-s);border-color:transparent;border-radius:14px 14px 4px 14px}
+.pmn{font-size:11.5px;font-weight:700;color:var(--mute)}
+.pmt{white-space:pre-wrap;overflow-wrap:anywhere}
+.pmw{font-size:11px;color:var(--mute);align-self:flex-end}
+.pmph{padding:0;border:0;background:none;border-radius:10px;overflow:hidden;max-width:220px;cursor:zoom-in}
+.pmph img{display:block;width:100%;max-height:220px;object-fit:cover}
+.pmph.none,.pma.none{display:inline-flex;align-items:center;gap:6px;color:var(--mute);cursor:default}
+audio.pma{width:230px;max-width:100%;height:38px}
+.pmin{display:flex;align-items:center;gap:6px;min-width:0}
+.pmin .inp{flex:1;min-width:0}
+.pmpic{overflow:hidden}
+.pmpic img{width:100%;height:100%;object-fit:cover}
+.pmpic.on{outline:2px solid var(--ok)}
+.pmgo{background:linear-gradient(180deg,var(--g1),var(--g2));color:var(--on-g);border-color:transparent}
+.pmrec{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;background:var(--bad-s)}
+.pmrec .m{flex:1;min-width:0}
+.recdot{width:10px;height:10px;border-radius:50%;background:var(--bad);animation:recb 1s infinite;flex:none}
+@keyframes recb{50%{opacity:.25}}
+.pmbig{display:block;max-width:100%;max-height:70vh;margin:auto;border-radius:12px}
+/* projects: active or completed */
+.pfilt{margin:0 0 10px;flex-wrap:wrap}
+/* Setup > Trades: the phases of each trade */
+.phed{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.phc{display:inline-flex;align-items:center;gap:6px}
+.phc i{font-style:normal;opacity:.6}
+.phadd{display:inline-flex;align-items:center;gap:4px}
+.phadd .inp{width:150px;padding:5px 8px;font-size:12.5px}
+.ib.xs{width:24px;height:24px;border-radius:8px;box-shadow:none}
+html[data-nacc~="projects"] [data-a="sitedone"],html[data-nacc~="projects"] [data-a="siteopen"]{display:none!important}
+html[data-nacc~="setup"] [data-a="addphase"],html[data-nacc~="setup"] [data-a="delphase"],html[data-nacc~="setup"] .phadd{display:none!important}
+/* the stages of a line's work (30 Nov 2026): done, working now, waiting, not started */
+.stg-list{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.stg{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--hair);border-radius:12px;background:var(--pane-hi);text-align:left;color:var(--ink);width:100%}
+.stg-i{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:750;font-size:12px;border:1.5px solid var(--hair);color:var(--mute)}
+.stg-i .i{width:15px;height:15px}
+.stg.done .stg-i{background:var(--ok);border-color:var(--ok);color:#fff}
+.stg.work .stg-i{background:var(--work);border-color:var(--work);color:#fff}
+.stg.wait .stg-i{background:var(--wait);border-color:var(--wait);color:#fff}
+.stg.cur{border-color:var(--pri);box-shadow:0 0 0 3px var(--pri-s)}
+.stg-n{font-weight:650;min-width:0;overflow-wrap:anywhere}
+.stg-s{font-size:12px;color:var(--mute);text-align:right}
+.stg.done .stg-s{color:var(--ok)}.stg.work .stg-s{color:var(--work)}.stg.wait .stg-s{color:var(--wait)}
+.stg-help{margin:6px 2px 0}
+.c{position:relative}.c .stgb{position:absolute;right:2px;bottom:1px;font-size:9px;font-style:normal;font-weight:750;line-height:1;opacity:.85}
+/* the wizard keeps to the width of a phone: a wide table scrolls inside it instead of widening the page */
+.ob,.obb{min-width:0}.pbody.obp>.ob{flex:1 1 auto;width:100%;max-width:100%}
+
