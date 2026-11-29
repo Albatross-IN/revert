@@ -18,7 +18,7 @@ class TestRvtBase(TransactionCase):
     # ---- master lists -------------------------------------------------
     def test_master_lists_loaded(self):
         env = self.env
-        self.assertEqual(env["rvt.trade"].search_count([]), 15)
+        self.assertEqual(env["rvt.trade"].search_count([]), 19, "aluminium and glass apart; bird net, housekeeping, pest control (30 Nov 2026)")
         self.assertEqual(env["rvt.drawing.type"].search_count([]), 29)
         self.assertEqual(env["rvt.drawing.type"].search_count([("trade_id", "=", False)]), 5, "general set")
         self.assertEqual(env["rvt.site.preset"].search_count([]), 7)
@@ -27,7 +27,7 @@ class TestRvtBase(TransactionCase):
         toilet = env.ref("rvt_base.entity_type_toilet")
         self.assertEqual(
             set(toilet.trade_ids.mapped("code")),
-            {"civ", "tile", "stone", "elec", "plmb", "pop", "alu"})
+            {"civ", "tile", "stone", "elec", "plmb", "pop", "alu", "glass"}, "every room with aluminium offers glass too")
 
     def test_trade_names_in_gujarati_and_hindi(self):
         langs = dict(self.env["res.lang"].get_installed())
@@ -42,7 +42,7 @@ class TestRvtBase(TransactionCase):
         preset = self.env.ref("rvt_base.preset_3bhk")
         ents = preset.rvt_entities()
         names = [e["name"] for e in ents]
-        self.assertEqual(len(ents), 13, "12 rooms and the whole site")
+        self.assertEqual(len(ents), 14, "13 rooms (the balcony and the wash area apart) and the whole site")
         self.assertIn("Master bedroom", names)
         self.assertIn("Bedroom 2", names)
         self.assertIn("Bedroom 3", names)

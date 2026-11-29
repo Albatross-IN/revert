@@ -89,6 +89,8 @@ class RvtDesk(models.AbstractModel):
         etypes = env["rvt.entity.type"].sudo().search([])
         return {
             "trades": [{"id": t.code, "n": t.name, "s": t.short_name, "gu": names["gu"][t.id], "hi": names["hi"][t.id]} for t in trades],
+            "phases": {t.code: [{"id": ph.id, "n": ph.name} for ph in t.phase_ids.filtered("active").sorted(lambda x: (x.sequence, x.id))]
+                       for t in trades if t.phase_ids.filtered("active")},
             "default_trades": trades.filtered("is_usual").mapped("code"),
             "etypes": [{
                 "id": e.id, "n": e.name, "kind": SITE_KIND_OUT.get(e.site_kind, e.site_kind),
@@ -182,6 +184,7 @@ class RvtDesk(models.AbstractModel):
             "ag": "a%s" % override.id if override else None,
             "st": STATE_OUT.get(line.rvt_work_state, "ns"),
             "cause": line.rvt_wait_cause or None, "ref": self._wait_ref(line),
+            "ph": line.rvt_phase_id.id or None, "phOn": off(line.rvt_phase_since),
             "note": line.rvt_wait_note or "",
             "since": (today - line.rvt_wait_since).days if line.rvt_wait_since else None,
             "fin": off(line.rvt_expected_finish), "doneOn": off(line.rvt_done_on), "startOn": off(line.rvt_started_on),
@@ -206,6 +209,8 @@ class RvtDesk(models.AbstractModel):
             "designers": ["s%s" % u.id for u in p.rvt_designer_ids],
             "coords": ["s%s" % u.id for u in p.rvt_coordinator_ids],
             "onb": p.rvt_onboarded, "onbOn": off(p.rvt_onboarded_on), "visitNo": 0,
+            "done": p.rvt_completed, "doneOn": off(p.rvt_completed_on),
+            "doneBy": "s%s" % p.rvt_completed_by_id.id if p.rvt_completed_by_id else None,
             "plan": [{
                 "t": pl.trade_id.code, "ag": "a%s" % pl.agency_id.id if pl.agency_id else None,
                 "people": [i for i, person in enumerate(agency_people.get(pl.agency_id.id, [])) if person in pl.contact_ids.ids],
@@ -272,7 +277,7 @@ class RvtDesk(models.AbstractModel):
         tasks_of = self._hand_made_tasks(projects)
         project_rows = [self._project_row(p, tasks_of, off, today, agency_people) for p in projects]
         pictures = {}
-        for project in projects.filtered(lambda p: p.sudo().rvt_onboarded):
+        for project in projects.filtered(lambda p: p.sudo().rvt_onboarded and not p.sudo().rvt_completed):
             pictures[project.id] = project.rvt_picture()
         data = {
             "today_date": fields.Date.to_string(today),
@@ -286,7 +291,8 @@ class RvtDesk(models.AbstractModel):
                 "approval": config["release_needs_approval"],
                 "clientConfirm": config["client_points_need_confirmation"],
                 "lim": {"open": config["limit_not_opened_days"], "q": config["limit_question_days"],
-                        "bill": config["limit_bill_review_days"], "stuck": config["limit_stuck_days"]},
+                        "bill": config["limit_bill_review_days"], "stuck": config["limit_stuck_days"],
+                        "remind": self.env["ir.config_parameter"].sudo().get_int("rvt.point_remind_days", 2)},
                 "sending": False, "number": "",
                 "live": self.env["rvt.live"].info(),
             },
@@ -314,6 +320,7 @@ class RvtDesk(models.AbstractModel):
             "assign": "agencies", "add_agency": "agencies",
             "setting": "setup", "limit": "setup", "etype_trade": "setup", "dtype_flag": "setup", "add_trade": "setup",
             "role": "setup", "access": "setup",
+            "add_phase": "setup", "del_phase": "setup", "complete": "projects",
         }
 
     @api.model
@@ -364,7 +371,8 @@ class RvtDesk(models.AbstractModel):
         extra = self._wait_extra(cause, a.get("ref"))
         line.rvt_set_state(
             state, cause=cause, wait_trade_id=trade.id if trade else None, note=a.get("note"),
-            **({"expected_finish": a["fin"]} if "fin" in a else {}), **extra)
+            **({"expected_finish": a["fin"]} if "fin" in a else {}),
+            **({"phase_id": _num(a["phase"]) or False} if "phase" in a else {}), **extra)
         return {"id": "l%s" % line.id}
 
     def _wait_extra(self, cause, ref):
@@ -464,6 +472,10 @@ class RvtDesk(models.AbstractModel):
 
     def _op_limit(self, a):
         self._check_owner()
+        if a.get("key") == "remind":
+            # how often an open point reminds its agency; 0 = never
+            self.env["ir.config_parameter"].sudo().set_int("rvt.point_remind_days", max(0, min(30, int(a.get("value") or 0))))
+            return {}
         keys = {"open": "rvt.limit_not_opened_days", "q": "rvt.limit_question_days",
                 "bill": "rvt.limit_bill_review_days", "stuck": "rvt.limit_stuck_days"}
         if a.get("key") not in keys:
@@ -508,6 +520,37 @@ class RvtDesk(models.AbstractModel):
             if (value or "").strip():
                 trade.with_context(lang=lang).write({"name": value.strip(), "short_name": value.strip()[:6]})
         return {"id": code}
+
+    def _op_add_phase(self, a):
+        """A stage of a trade's work, added once in Setup and offered on every line of that trade."""
+        self._check_owner()
+        trade = self.env["rvt.trade"].search([("code", "=", a.get("trade"))], limit=1)
+        name = (a.get("name") or "").strip()
+        if not trade or not name:
+            raise UserError(self.env._("Choose the trade and type the phase."))
+        Phase = self.env["rvt.trade.phase"].sudo()
+        same = Phase.with_context(active_test=False).search([("trade_id", "=", trade.id), ("name", "=ilike", name)], limit=1)
+        if same:
+            same.active = True
+            return {"id": same.id}
+        last = Phase.search([("trade_id", "=", trade.id)], order="sequence desc", limit=1)
+        return {"id": Phase.create({"trade_id": trade.id, "name": name, "sequence": (last.sequence or 0) + 10}).id}
+
+    def _op_del_phase(self, a):
+        """Taken off the list; lines that are at it keep it."""
+        self._check_owner()
+        phase = self.env["rvt.trade.phase"].sudo().browse(_num(a.get("phase"))).exists()
+        if phase:
+            phase.active = False
+        return {}
+
+    def _op_complete(self, a):
+        """The site is finished: it leaves the lists (owners and principals; "Set up projects")."""
+        project = self.env["project.project"].browse(_num(a.get("project"))).exists()
+        if not project:
+            raise UserError(self.env._("Choose the project."))
+        project.rvt_set_completed(bool(a.get("on", True)))
+        return {"id": project.id}
 
     def _op_add_agency(self, a):
         name = (a.get("name") or "").strip()

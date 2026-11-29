@@ -6,8 +6,8 @@ const LOGO='<svg class="logo" viewBox="1.6 1.2 150.2 37.2" role="img" aria-label
 /* ---- data.js ---- */
 /* Master lists and records of the desk. They start empty and are filled from the server (live.js).
    The names and shapes are those of the approved preview, so the screen code is the same code. */
-const TRADES=[],TX={},ETYPES=[],ETX={},PRESETS=[],EXTRAS=[],DEFAULT_TRADES=[],DTYPES=[];
-function seed(){return {set:{approval:true,clientConfirm:true,lim:{open:2,q:1,bill:3,stuck:7},sending:false,number:''},staff:[],agencies:[],projects:[],drawings:[],visits:[],points:[],bills:[],wa:[],
+const TRADES=[],TX={},ETYPES=[],ETX={},PRESETS=[],EXTRAS=[],DEFAULT_TRADES=[],DTYPES=[],PH={};
+function seed(){return {set:{approval:true,clientConfirm:true,lim:{open:2,q:1,bill:3,stuck:7,remind:2},sending:false,number:''},staff:[],agencies:[],projects:[],drawings:[],visits:[],points:[],bills:[],wa:[],
  features:{},mytasks:[],today:[],company:'',prefix:'/odoo',admin:false,seq:{lid:0,did:0,ptid:0,bid:0,vid:0,pid:0,q:0}}}
 
 /* ---- core.js ---- */
@@ -110,7 +110,9 @@ const partyName=(p,x)=>x.kind==='agency'?agN(x.party):x.kind==='client'?p.client
 const partyKey=x=>x.kind==='agency'?x.party:x.kind==='client'?'client':x.kind==='staff'?x.party:'v:'+x.party;
 /* who may see a project: owners and the principal see all; others by team; a project not yet onboarded stays visible as today */
 let canSee=(u,p)=>has(u,'owner')||has(u,'principal')||!p.onb||p.designers.includes(u.id)||p.coords.includes(u.id);
-const myProjects=()=>DB.projects.filter(p=>canSee(me(),p));
+const myProjects=()=>DB.projects.filter(p=>canSee(me(),p)&&!p.done);
+/* sites marked completed (owner's request, 30 Nov 2026): off every list, found with the Completed filter */
+const doneProjects=()=>DB.projects.filter(p=>canSee(me(),p)&&p.done);
 let agProjects=a=>DB.projects.filter(p=>p.onb&&p.plan.some(x=>x.ag===a)||p.lines.some(l=>l.ag===a));
 
 const LS={ns:['Not started','ns'],wait:['Waiting','wait'],work:['Working','work'],done:['Done','done']};
@@ -217,7 +219,15 @@ function pushStaff(text,who){if(UI.devs.staff.signed&&(who.includes(UI.user)||is
 
 /* ---------- operations (each one maps to a model method in the plan) ---------- */
 const OP={
+ /* the conversation on a point: a line, a photo or a voice note */
+ pointSay(x,m){x.msgs=x.msgs||[];const o=Object.assign({id:'pm'+Date.now(),on:0,at:NOW,ts:Math.floor(Date.now()/1000),text:'',secs:0,file:m.k!=='text'},m);x.msgs.push(o);return o},
+ /* a stage of a trade's work, offered on every line of the trade */
+ addPhase(t,n){const ph={id:'ph'+Date.now().toString(36),n};(PH[t]=PH[t]||[]).push(ph);return ph},
+ delPhase(t,id){PH[t]=(PH[t]||[]).filter(x=>String(x.id)!==String(id));if(!PH[t].length)delete PH[t]},
+ /* a finished site leaves the lists; it can be opened again */
+ complete(p,on){p.done=!!on;p.doneOn=on?0:null;p.doneBy=on?UI.user:null},
  setLine(p,l,st,x){x=x||{};const was=l.st;Object.assign(l,{st,cause:st==='wait'?x.cause:null,ref:st==='wait'?x.ref||null:null,note:st==='wait'?x.note||'':'',since:st==='wait'?0:null});
+  if(x.ph!==undefined)l.ph=x.ph||null;
   if(st==='work'&&was!=='work')l.startOn=0;if(st==='done')l.doneOn=0;else l.doneOn=null},
  assign(p,t,ag,by){const pl=planOf(p,t);pl.ag=ag||null;pl.by=ag?null:(by==null?7:by);pl.people=ag?[0]:[]},
  sendForApproval(d,note){const r=cur(d);r.note=note||r.note;r.sentBy=UI.user;r.sentOn=0;r.file=true;
@@ -286,8 +296,32 @@ const STR={
  pt_sent:{en:'Marked done. Revert will have a look.',gu:'પૂર્ણ તરીકે નોંધાયું. Revert જોઈ લેશે.',hi:'पूरा दर्ज हुआ। Revert देख लेगा।'},pt_closed:{en:'Done recently',gu:'હાલમાં પૂરા થયેલા',hi:'हाल में पूरे हुए'},
  pt_room:{en:'Room',gu:'રૂમ',hi:'कमरा'},pt_site:{en:'Whole site',gu:'આખી સાઇટ',hi:'पूरी साइट'},pt_from:{en:'From Revert',gu:'Revert તરફથી',hi:'Revert की ओर से'},pt_no:{en:'Point',gu:'મુદ્દો',hi:'बिंदु'},
  q_photo:{en:'Photo attached',gu:'ફોટો જોડાયો',hi:'फ़ोटो जुड़ी'},q_hint:{en:'Type here, or send a photo',gu:'અહીં લખો, અથવા ફોટો મોકલો',hi:'यहाँ लिखें, या फ़ोटो भेजें'},q_only:{en:'Photo',gu:'ફોટો',hi:'फ़ोटो'},
+ pm_title:{en:'Conversation',gu:'વાતચીત',hi:'बातचीत'},pm_none:{en:'No message yet. Write, send a photo or a voice note.',gu:'હજુ કોઈ સંદેશ નથી. લખો, ફોટો કે વોઇસ નોટ મોકલો.',hi:'अभी कोई संदेश नहीं। लिखें, फ़ोटो या वॉइस नोट भेजें।'},
+ pm_type:{en:'Write a message',gu:'સંદેશ લખો',hi:'संदेश लिखें'},pm_send:{en:'Send',gu:'મોકલો',hi:'भेजें'},pm_voice:{en:'Voice note',gu:'વોઇસ નોટ',hi:'वॉइस नोट'},pm_photo:{en:'Photo',gu:'ફોટો',hi:'फ़ोटो'},
+ pm_rec:{en:'Recording…',gu:'રેકોર્ડ થાય છે…',hi:'रिकॉर्ड हो रहा है…'},pm_cancel:{en:'Cancel',gu:'રદ કરો',hi:'रद्द करें'},pm_nomic:{en:'This device cannot record here.',gu:'આ ફોન અહીં રેકોર્ડ કરી શકતો નથી.',hi:'यह फ़ोन यहाँ रिकॉर्ड नहीं कर सकता।'},
+ pm_denied:{en:'Allow the microphone to send a voice note.',gu:'વોઇસ નોટ માટે માઇક્રોફોનની પરવાનગી આપો.',hi:'वॉइस नोट के लिए माइक्रोफ़ोन की अनुमति दें।'},pm_empty:{en:'Write something, or add a photo.',gu:'કંઈક લખો અથવા ફોટો ઉમેરો.',hi:'कुछ लिखें या फ़ोटो जोड़ें।'},
  c_look:{en:'Please have a look',gu:'કૃપા કરીને જુઓ',hi:'कृपया देखें'},c_done:{en:'Mark as done',gu:'થઈ ગયું',hi:'हो गया'},c_hi:{en:'Welcome',gu:'સ્વાગત છે',hi:'स्वागत है'},c_sub:{en:'Your home, one step at a time.',gu:'તમારું ઘર, એક એક પગલે.',hi:'आपका घर, एक-एक क़दम।'}};
 const tr=(k,l)=>(STR[k]||{})[l]||(STR[k]||{}).en||k;
+/* an agency in a choice: its name and the person one calls there */
+const agLbl=a=>{if(!a)return '';const pp=(a.people||[])[0];return a.n+(pp&&pp.n&&pp.n.toLowerCase()!==String(a.n).toLowerCase()?' · '+pp.n:'')};
+/* a phase of a trade's work, by its id (Setup > Trades) */
+const phN=(t,id)=>{const x=(PH[t]||[]).find(y=>String(y.id)===String(id));return x?x.n:''};
+/* a line in its trade's stages: the one it is at, its number, how many there are; the ones before it are done */
+const stageOf=l=>{const phs=PH[l.t]||[];if(!phs.length)return null;const i=phs.findIndex(x=>String(x.id)===String(l.ph));return {phs,i,n:phs.length,name:i>=0?phs[i].n:''}};
+const stageTxt=l=>{const g=stageOf(l);if(!g)return '';if(l.st==='done')return 'all '+g.n+' stages done';if(g.i<0||l.st==='ns')return '';return g.name+' · stage '+(g.i+1)+' of '+g.n};
+const secsTxt=n=>{n=Math.max(0,Math.round(n||0));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')};
+/* a voice note, recorded in the browser or the app's web view, one at a time */
+const VOICE={on:false,pt:null,secs:0,rec:null,chunks:[],stream:null,timer:null,t0:0,
+ start(pt,ok,bad){if(this.on)return;const md=navigator.mediaDevices;if(!md||!md.getUserMedia||typeof MediaRecorder==='undefined')return bad('nomic');
+  md.getUserMedia({audio:true}).then(stream=>{const types=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'],type=types.find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))||'';
+   const rec=type?new MediaRecorder(stream,{mimeType:type}):new MediaRecorder(stream);Object.assign(this,{on:true,pt,secs:0,rec,chunks:[],stream,t0:Date.now()});
+   rec.ondataavailable=e=>{if(e.data&&e.data.size)this.chunks.push(e.data)};rec.start(500);
+   this.timer=setInterval(()=>{this.secs=(Date.now()-this.t0)/1000;const el=document.querySelector('[data-rec]');if(el)el.textContent=secsTxt(this.secs);if(this.secs>=180)this.stop(this._done)},250);ok()}).catch(()=>bad('denied'))},
+ stop(done){if(!this.on)return;this._done=done;const rec=this.rec,secs=(Date.now()-this.t0)/1000;clearInterval(this.timer);
+  rec.onstop=()=>{const blob=new Blob(this.chunks,{type:rec.mimeType||'audio/webm'});this.reset();if(!done||!blob.size)return;
+   const r=new FileReader();r.onload=()=>done({b64:String(r.result).split(',')[1]||'',mime:blob.type||'audio/webm',secs:Math.max(1,Math.round(secs)),url:URL.createObjectURL(blob)});r.readAsDataURL(blob)};
+  try{rec.stop()}catch(e){this.reset()}},
+ reset(){try{(this.stream&&this.stream.getTracks()||[]).forEach(t=>t.stop())}catch(e){}clearInterval(this.timer);Object.assign(this,{on:false,pt:null,secs:0,rec:null,chunks:[],stream:null,_done:null})}};
 
 /* ---- draw.js ---- */
 /* The architect's graphics. Everything here is drawn from records, never decoration for its own sake:
@@ -323,7 +357,7 @@ const skyline=()=>`<div class="skyl" aria-hidden="true">${['home','office','clin
 const LOGOD=LOGO.replace(/<path /g,'<path pathLength="1" ');
 
 /* ---------- the living plan ---------- */
-const RW={'Living room':3,'Dining':2,'Kitchen':2.2,'Master bedroom':2.6,'Bedroom':2.2,'Toilet':1.1,'Pooja room':1.1,'Balcony / wash area':1.4,'Passage / foyer':1.3,'Staircase':1.2,'Garden / backyard':2.6,
+const RW={'Living room':3,'Dining':2,'Kitchen':2.2,'Master bedroom':2.6,'Bedroom':2.2,'Toilet':1.1,'Pooja room':1.1,'Balcony / wash area':1.4,'Passage / foyer':1.3,'Balcony':1.4,'Wash area':1.1,'Passage':1.3,'Foyer':1.2,'Backyard':2.4,'Garden':2.6,'Staircase':1.2,'Garden / backyard':2.6,
  'Cabin':1.7,'Conference / board room':2.6,'Workstation area':3.2,'Reception / waiting':2.2,'Pantry':1.4,'Server / store room':1.1,'Consulting room':2.1,'Procedure room':2.1,'Lab':1.7,'Other room':1.6};
 function planRects(p){const rooms=p.ents.filter(e=>e.ty!=='Whole site'),n=rooms.length;if(!n)return [];
  const wt=e=>RW[e.ty]||1.6,R=n<=2?1:n<=5?2:n<=10?3:4,tot=rooms.reduce((s,e)=>s+wt(e),0),rows=[];let cur=[],acc=0;
@@ -335,7 +369,7 @@ function planView(p,dev,o){o=o||{};const rs=planRects(p),ws=p.ents.find(e=>e.ty=
  const bot=rs.length?Math.max(...rs.map(r=>r.y+r.h)):16,H=bot+(ws?50:22),linesOf=e=>p.lines.filter(l=>l.e===e.id&&(!o.ag||lineAg(p,l)===o.ag));
  const dots=(ls,x,y)=>ls.map((l,k)=>`<circle class="pd ${l.st==='ns'&&!lineAg(p,l)?'und':l.st}" cx="${(x+k*9).toFixed(1)}" cy="${y.toFixed(1)}" r="3"/>`).join('');
  const act=e=>o.ro?'':`data-a="room" data-v="${p.id}|${e.id}" role="button" tabindex="0"`;
- const rooms=rs.map((r,i)=>{const ls=linesOf(r.e),st=roomState(ls),done=ls.filter(l=>l.st==='done').length,out=r.e.ty==='Garden / backyard',op=o.ag?0:DB.points.filter(x=>x.pid===p.id&&x.st==='open'&&x.e===r.e.id).length;
+ const rooms=rs.map((r,i)=>{const ls=linesOf(r.e),st=roomState(ls),done=ls.filter(l=>l.st==='done').length,out=/^(Garden|Backyard)/.test(r.e.ty),op=o.ag?0:DB.points.filter(x=>x.pid===p.id&&x.st==='open'&&x.e===r.e.id).length;
   const fill=st==='work'?`url(#${id}w)`:st==='wait'?`url(#${id}a)`:null,cx=r.x+r.w/2,dx=r.x+11,yb=r.y+r.h,per=Math.max(6,Math.floor((r.w-14)/5.4)),words=r.e.n.toUpperCase().split(' '),tl=[''];
   words.forEach(w=>{const c=tl[tl.length-1];if((c+' '+w).trim().length>per&&c&&tl.length<2)tl.push(w);else tl[tl.length-1]=(c+' '+w).trim()});
   const door=r.bot&&!r.top?`M${dx} ${r.y}v12M${dx} ${r.y+12}a12 12 0 0 0 12-12`:`M${dx} ${yb}v-12M${dx} ${yb-12}a12 12 0 0 1 12 12`;
@@ -445,7 +479,7 @@ function gridBlock(p,dev,ro){const tr=p.plan.map(x=>x.t);if(!p.ents.length)retur
  const head=tr.map(t=>{const pl=planOf(p,t);return `<th><div class="gh">${esc(TX[t].s)}</div><div class="ga ${pl.ag?'':'und'}">${pl.ag?esc(agN(pl.ag).split(' ')[0]):'undecided'}</div></th>`}).join('');
  const rows=p.ents.map(e=>{const es=entState(p,e);return `<tr><th><div class="ge">${esc(e.n)}</div><div class="gs ${es[1]}">${es[0]}</div></th>${tr.map(t=>{const l=p.lines.find(x=>x.e===e.id&&x.t===t);if(!l)return '<td><span class="c na">·</span></td>';
    const und=!lineAg(p,l),op=DB.points.filter(x=>x.pid===p.id&&x.st==='open'&&x.e===e.id&&x.t===t).length,cls=l.st==='ns'&&und?'und':l.st;
-   return `<td><button type="button" class="c ${cls}" ${ro?'disabled':`data-a="cell" data-v="${p.id}|${l.id}"`} title="${esc(e.n+' · '+TX[t].n+': '+(und&&l.st==='ns'?'agency undecided':LS[l.st][0])+(l.st==='wait'?' for '+waitText(p,l):''))}">${cls==='und'?ic('alert'):LI[l.st]?ic(LI[l.st]):'<i class="ring"></i>'}${op?kn(op,'dot'):''}</button></td>`}).join('')}</tr>`}).join('');
+   return `<td><button type="button" class="c ${cls}" ${ro?'disabled':`data-a="cell" data-v="${p.id}|${l.id}"`} title="${esc(e.n+' · '+TX[t].n+': '+(und&&l.st==='ns'?'agency undecided':LS[l.st][0])+(stageTxt(l)?' · '+stageTxt(l):'')+(l.st==='wait'?' for '+waitText(p,l):''))}">${cls==='und'?ic('alert'):LI[l.st]?ic(LI[l.st]):'<i class="ring"></i>'}${op?kn(op,'dot'):''}${(()=>{const g=stageOf(l);return g&&g.i>=0&&(l.st==='work'||l.st==='wait')?`<i class="stgb">${g.i+1}/${g.n}</i>`:''})()}</button></td>`}).join('')}</tr>`}).join('');
  return `<div class="gw" data-sc="grid${p.id}"><table class="gr"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table></div>${planLegend()}`}
 function byAgency(p){return [...new Set(p.plan.filter(x=>x.ag).map(x=>x.ag))].map(a=>{const ls=p.lines.filter(l=>lineAg(p,l)===a),c=s=>ls.filter(l=>l.st===s).length;
   return `<div class="rw"><div class="m"><div class="t1">${esc(agN(a))}</div>${ticks(c('done'),ls.length,'ok',c('work'))}<div class="t2">${plural(new Set(ls.map(l=>l.e)).size,'room')} · <span class="c-ok">${c('done')} done</span> · <span class="c-work">${c('work')} working</span> · <span class="c-wait">${c('wait')} waiting</span> · ${c('ns')} not started</div></div></div>`}).join('')}
@@ -587,6 +621,21 @@ function moneyView(list){const by={};list.filter(b=>b.amount!=null&&b.st!=='aske
   ${ks.map(k=>{const o=by[k];return `<tr><td><b>${esc(agN(k))}</b></td><td class="ar num">${inr(o.billed)}</td><td class="ar num">${inr(o.toC)}</td><td class="ar num">${inr(o.toR)}</td><td class="ar num c-ok">${inr(o.pC)}</td><td class="ar num c-ok">${inr(o.pR)}</td><td class="ar num ${un(o)?'c-bad b':''}">${inr(un(o))}</td><td class="ar num ${o.rec?'c-wait b':''}">${inr(o.rec)}</td></tr>`}).join('')}</tbody></table></div>
   <p class="mu f12">“To recover” = paid by Revert on a bill addressed to the client. A register only; nothing is posted to accounts.</p>`}
 
+/* ---------- the conversation on a point (owner's request, 30 Nov 2026): lines, photos and voice notes, as on WhatsApp.
+   The office and the agency of the point write; it stays on the point. pmUrl is where a photo or a voice note is read
+   from: the preview keeps it in the page, the desk and the app read it from the server. ---------- */
+let pmUrl=function(m,size){return m.url||''};
+function ptChat(x,dev,L){L=L||'en';const T=k=>tr(k,L),f=dev.f,mine=dev.id==='agency'?UI.agency:UI.user,rec=VOICE.on&&VOICE.pt===x.id,ms=x.msgs||[];
+ const row=m=>{const own=m.by===mine,u=pmUrl(m);return `<div class="pm ${own?'me':''}"><div class="pmb">${own?'':`<div class="pmn">${esc(m.byName||'')}</div>`}
+  ${m.k==='photo'?(u?`<button type="button" class="pmph" data-a="pmview" data-v="${x.id}|${m.id}" aria-label="${esc(T('pm_photo'))}"><img alt="" loading="lazy" src="${esc(pmUrl(m,'thumb'))}"></button>`:`<span class="pmph none">${ic('cam')}</span>`):''}
+  ${m.k==='voice'?(u?`<audio class="pma" controls preload="none" src="${esc(u)}"></audio>`:`<span class="pma none">${ic('mic')} ${secsTxt(m.secs)}</span>`):''}
+  ${m.text?`<div class="pmt">${esc(m.text)}</div>`:''}<div class="pmw">${m.k==='voice'?secsTxt(m.secs)+' · ':''}${m.on==null||m.on===0?'':fd(m.on)+' · '}${esc(m.at||'')}</div></div></div>`};
+ return `<div class="pmc"><div class="lbl">${T('pm_title')}${ms.length?' · '+ms.length:''}</div>
+  <div class="pml">${ms.length?ms.map(row).join(''):`<p class="mu f12">${T('pm_none')}</p>`}</div>
+  ${rec?`<div class="pmrec"><i class="recdot"></i><b class="mono" data-rec>${secsTxt(VOICE.secs)}</b><span class="m">${T('pm_rec')}</span>${Bt(T('pm_cancel'),'voicecancel',x.id,'sm ghost')}${Bt(T('pm_send'),'voicestop',x.id,'sm gold','send')}</div>`
+   :`<div class="pmin"><button type="button" class="ib pmpic ${f.pm_photo?'on':''}" data-a="tog" data-v="pm_photo" aria-pressed="${!!f.pm_photo}" aria-label="${esc(T('pm_photo'))}">${f.pm_photo&&pickedImg('pm_photo')?`<img alt="" src="${pickedImg('pm_photo')}">`:ic(f.pm_photo?'check':'cam')}</button>
+    ${fin(dev,'pm_text',T('pm_type'))}<button type="button" class="ib pmmic" data-a="voicestart" data-v="${x.id}" aria-label="${esc(T('pm_voice'))}" title="${esc(T('pm_voice'))}">${ic('mic')}</button><button type="button" class="ib pmgo" data-a="pmsend" data-v="${x.id}" aria-label="${esc(T('pm_send'))}" title="${esc(T('pm_send'))}">${ic('send')}</button></div>`}</div>`}
+
 /* ---- sheets.js ---- */
 /* Dialogs (desk) / bottom sheets (phone), and the onboarding wizard. */
 const SHEETS={};
@@ -596,18 +645,24 @@ SHEETS.cell=(dev,s)=>{const p=pOf(s.pid),l=p.lines.find(x=>x.id===s.lid),f=dev.f
  const dws=DB.drawings.filter(d=>d.pid===p.id&&d.st!=='released').sort((a,b)=>(b.t===l.t)-(a.t===l.t)).map(d=>[d.id,sheetNo(d)+' '+d.title+' · '+DS[d.st][0]]);
  const ci=[...DB.drawings.filter(d=>d.pid===p.id&&d.st==='released'&&cur(d).client&&cur(d).client.dec==='pending').map(d=>[d.id,'Approve '+d.title]),...DB.points.filter(x=>x.pid===p.id&&x.kind==='client'&&x.st==='open').map(x=>[x.id,x.text])];
  const pts=DB.points.filter(x=>x.pid===p.id&&x.st==='open'&&x.e===l.e&&x.t===l.t);
- let cause='';
- if(f.c_st==='wait'){cause=fld('Waiting for what? One tap, so the picture can say who must act',chips(dev,'c_cause',[['drawing','A drawing','dwg'],['client','The client','user'],['trade','Another trade','users'],['material','Material','layers'],['other','Other','more']]));
+ let cause='';const phs=PH[l.t]||[];
+ if(phs.length){const cur=phs.findIndex(x=>String(x.id)===String(f.c_ph)),st=f.c_st,why=st==='wait'&&f.c_cause?' · '+({drawing:'a drawing',client:'the client',trade:'another trade',material:'material',other:'other'}[f.c_cause]||''):'';
+  cause+=`<div class="lbl mt">Stages of the work · tap the one it is at</div><div class="stg-list">${phs.map((x,i)=>{
+   const s=st==='done'?'done':st==='ns'||cur<0?'todo':i<cur?'done':i===cur?(st==='wait'?'wait':'work'):'todo';
+   const word={done:'done',work:'started · working now',wait:'waiting'+why,todo:'not started'}[s];
+   return `<button type="button" class="stg ${s} ${i===cur&&st!=='done'&&st!=='ns'?'cur':''}" data-a="stagepick" data-v="${x.id}" aria-pressed="${i===cur}"><span class="stg-i">${s==='done'?ic('check'):i+1}</span><span class="stg-n">${esc(x.n)}</span><span class="stg-s">${word}</span></button>`}).join('')}</div>
+  <p class="mu f12 stg-help">${st==='done'?'Done: every stage is finished.':cur<0||st==='ns'?'Tap a stage to start it. The stages before it count as done.':st==='wait'?`Waiting at <b>${esc(phs[cur].n)}</b>${cur?'; '+esc(phs.slice(0,cur).map(x=>x.n).join(', '))+' done':''}. Say below what it waits for.`:`Working on <b>${esc(phs[cur].n)}</b>${cur?'; '+esc(phs.slice(0,cur).map(x=>x.n).join(', '))+' done':''}. If it cannot go on (material missing), tap Waiting.`}</p>`}
+ if(f.c_st==='wait'){cause+=fld('Waiting for what? One tap, so the picture can say who must act',chips(dev,'c_cause',[['drawing','A drawing','dwg'],['client','The client','user'],['trade','Another trade','users'],['material','Material','layers'],['other','Other','more']]));
   if(f.c_cause==='drawing')cause+=fld('Which drawing',fsel(dev,'c_ref',dws,'Choose the drawing'),dws.length?'':'Every drawing of this project is released.');
   if(f.c_cause==='client')cause+=fld('Which client item',fsel(dev,'c_ref',ci,'Choose, or raise a new one below'))+fld('Or raise a new item for the client',fin(dev,'c_new','e.g. Choose the wardrobe laminate'));
   if(f.c_cause==='trade')cause+=fld('Which trade',fsel(dev,'c_ref',p.plan.filter(x=>x.t!==l.t).map(x=>[x.t,TX[x.t].n+(x.ag?' · '+agN(x.ag):' · undecided')]),'Choose the trade'));
   if(f.c_cause==='material'||f.c_cause==='other')cause+=fld('Note',fin(dev,'c_note',f.c_cause==='material'?'Which material, from whom':'What is it waiting for'))}
  return {title:entN(p,l.e)+' · '+TX[l.t].n,sub:p.name,body:`<div class="stseg">${['ns','work','wait','done'].map(k=>`<button type="button" class="c-btn ${k}" data-a="set" data-v="c_st=${k}" aria-pressed="${f.c_st===k}">${LI[k]?ic(LI[k]):'<i class="ring"></i>'}<span>${LS[k][0]}</span></button>`).join('')}</div>${cause}
-  ${fld('Agency on this line',fsel(dev,'c_ag',DB.agencies.filter(a=>a.tr.includes(l.t)||a.id===f.c_ag||a.id===pl.ag).map(a=>[a.id,a.n+(a.tr.includes(l.t)?'':' (other trade)')]),pl.ag?'As the project: '+agN(pl.ag):'Undecided for the project'),'Change it only when this room has a different agency, e.g. a second carpenter for the kitchen.')}
+  ${fld('Agency on this line',fsel(dev,'c_ag',DB.agencies.filter(a=>a.tr.includes(l.t)||a.id===f.c_ag||a.id===pl.ag).map(a=>[a.id,agLbl(a)+(a.tr.includes(l.t)?'':' (other trade)')]),pl.ag?'As the project: '+agN(pl.ag):'Undecided for the project'),'Change it only when this room has a different agency, e.g. a second carpenter for the kitchen.')}
   ${pts.length?`<div class="lbl mt">Open points on this cell</div><div class="rows">${pts.map(x=>ptRow(x,dev)).join('')}</div>`:''}`,foot:cancelB()+Bt('Save','savecell',s.pid+'|'+s.lid,'gold','check')}};
 
 SHEETS.room=(dev,s)=>{const p=pOf(s.pid),e=p.ents.find(x=>x.id===s.eid),ls=p.lines.filter(l=>l.e===e.id),pts=DB.points.filter(x=>x.pid===p.id&&x.st==='open'&&x.e===e.id),done=ls.filter(l=>l.st==='done').length;
- return {title:e.n,sub:p.name+' · '+done+' of '+ls.length+' trades done',body:`${ticks(done,ls.length,'ok',ls.filter(l=>l.st==='work').length)}<div class="lbl mt">Trades in this room · tap one to change it</div><div class="rows">${ls.map(l=>{const und=!lineAg(p,l);return `<button type="button" class="rw lk" data-a="cell" data-v="${p.id}|${l.id}"><span class="c ${l.st==='ns'&&und?'und':l.st} sm">${l.st==='ns'&&und?ic('alert'):LI[l.st]?ic(LI[l.st]):'<i class="ring"></i>'}</span><div class="m"><div class="t1">${esc(TX[l.t].n)}</div><div class="t2 ${und?'c-bad':''}">${und?'agency undecided':esc(agN(lineAg(p,l)))}${l.st==='wait'?' · <span class="c-wait">waiting for '+esc(waitText(p,l))+'</span>':''}</div></div><div class="r">${pill(LS[l.st][0],LS[l.st][1])}</div></button>`}).join('')}</div>
+ return {title:e.n,sub:p.name+' · '+done+' of '+ls.length+' trades done',body:`${ticks(done,ls.length,'ok',ls.filter(l=>l.st==='work').length)}<div class="lbl mt">Trades in this room · tap one to change it</div><div class="rows">${ls.map(l=>{const und=!lineAg(p,l);return `<button type="button" class="rw lk" data-a="cell" data-v="${p.id}|${l.id}"><span class="c ${l.st==='ns'&&und?'und':l.st} sm">${l.st==='ns'&&und?ic('alert'):LI[l.st]?ic(LI[l.st]):'<i class="ring"></i>'}</span><div class="m"><div class="t1">${esc(TX[l.t].n)}</div><div class="t2 ${und?'c-bad':''}">${und?'agency undecided':esc(agN(lineAg(p,l)))}${stageTxt(l)?' · <b>'+esc(stageTxt(l))+'</b>':''}${l.st==='wait'?' · <span class="c-wait">waiting for '+esc(waitText(p,l))+'</span>':''}</div></div><div class="r">${pill(LS[l.st][0],LS[l.st][1])}</div></button>`}).join('')}</div>
   ${pts.length?`<div class="lbl mt">Open points here</div><div class="rows">${pts.map(x=>ptRow(x,dev)).join('')}</div>`:''}`,foot:Bt('Raise a point here','raisehere',p.id+'|'+e.id,'','plus')+Bt('Done','close',null,'gold')}};
 SHEETS.quick=(dev,s)=>{const ps=myProjects(),f=dev.f,p=pOf(f.q_pid);return {title:'What do you want to do?',sub:'Pick the site, then the act',body:`<div class="chips">${ps.map(x=>`<button type="button" class="chip" data-a="set" data-v="q_pid=${x.id}" aria-pressed="${String(f.q_pid)===String(x.id)}">${esc(x.name)}</button>`).join('')}</div>
   <div class="qgrid"><button type="button" class="qtile" data-a="qgo" data-v="mom"><span class="mi brz">${ic('mom')}</span><div>Start MOM<small>visit ${p?p.visitNo+1:''} · points with photos</small></div></button><button type="button" class="qtile" data-a="qgo" data-v="raise"><span class="mi">${ic('plus')}</span><div>Raise a point<small>from the office, no visit</small></div></button>
@@ -615,7 +670,7 @@ SHEETS.quick=(dev,s)=>{const ps=myProjects(),f=dev.f,p=pOf(f.q_pid);return {titl
 SHEETS.assign=(dev,s)=>{const p=pOf(s.pid),f=dev.f,a=agOf(f.a_ag),ls=p.lines.filter(l=>l.t===s.t).length,was=(planOf(p,s.t)||{}).ag,tn=TX[s.t].n.toLowerCase();
  /* only the agencies that do this trade; one chosen earlier from another trade stays in the list so it is not lost */
  const list=DB.agencies.filter(x=>x.tr.includes(s.t)||x.id===was||x.id===f.a_ag).sort((x,y)=>x.n.localeCompare(y.n));
- return {title:'Decide the '+tn+' agency',sub:p.name+' · applies to '+plural(ls,'work line'),body:(list.length?fld('Agency',fsel(dev,'a_ag',list.map(x=>[x.id,x.n+(x.tr.includes(s.t)?'':' · other trade')]),'Undecided'),'Only the agencies that do '+tn+' are listed.')
+ return {title:'Decide the '+tn+' agency',sub:p.name+' · applies to '+plural(ls,'work line'),body:(list.length?fld('Agency',fsel(dev,'a_ag',list.map(x=>[x.id,agLbl(x)+(x.tr.includes(s.t)?'':' · other trade')]),'Undecided'),'Only the agencies that do '+tn+' are listed.')
    :`<div class="note wait">${ic('users')}<span>No agency does ${esc(tn)} yet. Add one here; all agencies are kept in Setup › Agencies on the desk.</span></div>`)
   +`<div class="chips"><button type="button" class="chip" data-a="newagency" data-v="${s.pid}|${s.t}">${ic('plus')}New ${esc(tn)} agency</button></div>`
   +(a?`<div class="note ok">${ic('wa')}<span>MOM points and drawings for this trade go to <b>${esc(a.people.map(x=>x.n).join(', '))}</b> on WhatsApp, in ${({gu:'Gujarati',hi:'Hindi',en:'English'})[a.lang]}.</span></div>`
@@ -657,7 +712,7 @@ SHEETS.ptview=(dev,s)=>{const x=ptOf(s.id);if(!x)return {title:'Point',body:empt
    ${chg?`<div class="note bad">${ic('refresh')}<span><b>Change asked${x.chgBy?' by '+esc(stf(x.chgBy).n):''}${x.chgOn!=null?' · '+(x.chgOn===0?'today':fd(x.chgOn)):''}:</b> ${esc(x.chg)}${x.chgN>1?' · sent back '+x.chgN+' times':''}. It is with ${esc(partyName(p,x))} again.</span></div>`:''}
    ${ptBA(x,'en')}<div class="kv"><div><span>For</span><b>${esc(partyName(p,x))}${x.t&&TX[x.t]?' · '+esc(TX[x.t].n):''}</b></div><div><span>Raised</span><b>${by?esc(by)+' · ':''}${x.on!=null?fd(x.on)+' · ':''}${v?'visit '+v.no:x.legacy?'earlier MOM':'from the office'}</b></div>
    ${x.doneBy&&(x.cphoto||!open)?`<div><span>${chg?'Marked done before':'Marked done'}</span><b>${esc(x.doneBy)}${x.doneOn!=null?' · '+fd(x.doneOn):''}</b></div>`:''}${(chk||chg||!open)&&x.note?`<div><span>Note</span><b>${esc(x.note)}</b></div>`:''}
-   ${open?'':`<div><span>${x.doneBy?'Confirmed':'Closed'}</span><b>${who?esc(who)+' · ':''}${x.closedOn!=null?fd(x.closedOn):''}</b></div>`}</div>`,
+   ${open?'':`<div><span>${x.doneBy?'Confirmed':'Closed'}</span><b>${who?esc(who)+' · ':''}${x.closedOn!=null?fd(x.closedOn):''}</b></div>`}</div>${ag?ptChat(x,dev,'en'):''}`,
   foot:chk?Bt('Back','close',null,'ghost')+Bt('Change needed','ptchange',x.id,'bad','refresh')+Bt('Issue solved','solvept',x.id,'gold','check')
    :open?Bt('Back','close',null,'ghost')+(ag?Bt('Remind','remind',x.party+'|'+p.id+'|Point '+x.n+': '+x.text+(chg?' · change asked: '+x.chg:''),'wa','wa'):'')+(x.kind==='client'&&!x.confirmed?Bt('Confirm','confirmpt',x.id,'gold'):Bt('Mark done','closept',x.id,'gold','check'))
    :Bt('Back','close',null,'ghost')+(x.doneBy&&ag?Bt('Change needed','ptchange',x.id,'','refresh'):Bt('Open again','reopenpt',x.id,'','refresh'))}};
@@ -736,7 +791,7 @@ function obPreset(ob,name){const ps=PRESETS.find(x=>x.n===name);ob.preset=name;o
  ps.e.forEach(([ty,c,f])=>{for(let i=1;i<=c;i++)ob.ents.push({u:++OBU,n:c>1?ty+' '+(i+(f||1)-1):ty,ty})});
  if(!ob.ents.some(e=>e.ty==='Whole site'))ob.ents.push({u:++OBU,n:'Whole site',ty:'Whole site'});if(!ob.label)ob.label=name}
 const obTick=(ob,e,t)=>ob.ticks[e.u+'|'+t]!==undefined?ob.ticks[e.u+'|'+t]:(ETX[e.ty]||ETX['Other room']).tr.includes(t);
-const obTrades=ob=>TRADES.filter(t=>ob.tr[t.id].on).map(t=>t.id);
+const obTrades=ob=>TRADES.filter(t=>ob.tr[t.id]&&ob.tr[t.id].on).map(t=>t.id);
 function obDrawings(ob){const want=['',...obTrades(ob)],ds=ob.designers.length?ob.designers:[(DB.staff.find(u=>has(u,'designer'))||{id:''}).id];
  ob.dr=ob.dr.filter(d=>d.exists||d.custom||want.includes(d.t));
  DTYPES.filter(x=>want.includes(x.t)).forEach(x=>{if(ob.dr.some(d=>d.code===x.code))return;const first=DTYPES.find(y=>y.t===x.t)===x,svc=['elec','plmb','ac','av'].includes(x.t);
@@ -759,13 +814,13 @@ function obWizard(dev){const ob=dev.ob,s=ob.step,edit=!!ob.pid&&pOf(ob.pid).onb;
  if(s===3){const tasks=ob.pid?pOf(ob.pid).tasks.filter(t=>!/^\d|MOM/i.test(t.n)&&!ob.ents.some(e=>e.task===t.n)):[];
   body=fld('Start from a preset',`<div class="chips">${PRESETS.map(x=>`<button type="button" class="chip" data-a="obpreset" data-v="${esc(x.n)}" aria-pressed="${ob.preset===x.n}">${esc(x.n)}</button>`).join('')}</div>`,'One tap fills the list; then rename, remove or add.')
    +(tasks.length?`<div class="note gold">${ic('layers')}<span>Earlier room tasks of this project. Use one as an entity instead of creating a second: ${tasks.map(t=>`<button type="button" class="chip" data-a="obtask" data-v="${esc(t.n)}">${ic('plus')}${esc(t.n)}</button>`).join(' ')}</span></div>`:'')
-   +`<div class="lbl mt">Rooms and zones · ${ob.ents.length} · one task each</div><div class="entlist">${ob.ents.map((e,i)=>`<div class="entrow">${mo('ents.'+i+'.n',e.n,'Name')}${msel('ents.'+i+'.ty',e.ty,ETYPES.map(t=>[t.n,t.n]))}${e.id?pill('exists','plain'):e.task?pill('earlier task','gold'):`<button type="button" class="ib" data-a="obdel" data-v="${i}" aria-label="Remove">${ic('x')}</button>`}</div>`).join('')||empty('Pick a preset or add rooms one by one.','grid')}</div>
+   +`<div class="lbl mt">Rooms and zones · ${ob.ents.length} · one task each</div><div class="entlist">${ob.ents.map((e,i)=>`<div class="entrow">${mo('ents.'+i+'.n',e.n,'Name')}${msel('ents.'+i+'.ty',e.ty,[...ETYPES.map(t=>[t.n,t.n]),...(e.ty&&!ETX[e.ty]?[[e.ty,e.ty]]:[])])}${e.id?pill('exists','plain'):e.task?pill('earlier task','gold'):`<button type="button" class="ib" data-a="obdel" data-v="${i}" aria-label="Remove">${ic('x')}</button>`}</div>`).join('')||empty('Pick a preset or add rooms one by one.','grid')}</div>
    <div class="lbl mt">Add</div><div class="chips">${[...new Set([...ETYPES.filter(t=>t.kind===ob.kind||t.kind==='any').map(t=>t.n),...EXTRAS])].map(n=>`<button type="button" class="chip" data-a="obadd" data-v="${esc(n)}">${ic('plus')}${esc(n)}</button>`).join('')}</div>
    <div class="note">${ic('info')}A “Whole site” entity carries work that belongs to no single room: main board, main lines, final cleaning. No measurements in this release.</div>`}
- if(s===4){const on=obTrades(ob),off=TRADES.filter(t=>!ob.tr[t.id].on);
-  body=`<div class="lbl">Trades on this project · ${on.length}</div><div class="trlist">${on.map(t=>{const x=ob.tr[t],ags=DB.agencies.filter(a=>a.tr.includes(t));return `<div class="trrow"><button type="button" class="chip tg" data-a="obtrade" data-v="${t}" aria-pressed="true">${ic('check')}${esc(TX[t].n)}</button>${msel('tr.'+t+'.ag',x.ag,ags.map(a=>[a.id,a.n]),'Undecided')}
+ if(s===4){const on=obTrades(ob),off=TRADES.filter(t=>!ob.tr[t.id]||!ob.tr[t.id].on);
+  body=`<div class="lbl">Trades on this project · ${on.length}</div><div class="trlist">${on.map(t=>{const x=ob.tr[t],ags=DB.agencies.filter(a=>a.tr.includes(t));return `<div class="trrow"><button type="button" class="chip tg" data-a="obtrade" data-v="${t}" aria-pressed="true">${ic('check')}${esc(TX[t].n)}</button>${msel('tr.'+t+'.ag',x.ag,ags.map(a=>[a.id,agLbl(a)]),'Undecided')}
     ${x.ag?`<span class="t2">${esc(agOf(x.ag).people.map(p=>p.n).join(', '))}</span>`:`<span class="t2 c-wait">decide by</span>${msel('tr.'+t+'.by',x.by,[[3,fd(3)],[7,fd(7)],[14,fd(14)],[21,fd(21)]])}`}</div>`}).join('')}</div>
-   <div class="chips mt">${off.map(t=>`<button type="button" class="chip" data-a="obtrade" data-v="${t.id}">${ic('plus')}${esc(t.n)}</button>`).join('')}</div>
+   <div class="chips mt">${off.map(t=>`<button type="button" class="chip" data-a="obtrade" data-v="${t.id}">${ic('plus')}${esc(t.n)}</button>`).join('')}${can('setup')?`<button type="button" class="chip gold" data-a="sheet" data-v="addtrade">${ic('plus')}New trade</button>`:''}</div>
    <div class="lbl mt">Which trade works in which room · pre-ticked from each room type · untick what does not apply</div>
    <div class="gw"><table class="gr tks"><thead><tr><th></th>${on.map(t=>`<th><div class="gh">${esc(TX[t].s)}</div></th>`).join('')}</tr></thead><tbody>${ob.ents.map(e=>`<tr><th><div class="ge">${esc(e.n)}</div></th>${on.map(t=>`<td><button type="button" class="tk" data-a="obtick" data-v="${e.u}|${t}" aria-pressed="${obTick(ob,e,t)}" aria-label="${esc(e.n+' '+TX[t].n)}">${ic('check')}</button></td>`).join('')}</tr>`).join('')}</tbody></table></div>
    <p class="mu f12">${ob.ents.reduce((n,e)=>n+on.filter(t=>obTick(ob,e,t)).length,0)} work lines will exist, one per tick, each carrying its trade’s agency.</p>`}
@@ -797,6 +852,10 @@ function obApply(ob){let p=ob.pid?pOf(ob.pid):null;const fresh=!p,was=p&&p.onb;
  ob.dr.filter(d=>d.on&&!d.exists).forEach(d=>{const no=DB.drawings.filter(x=>x.pid===p.id&&x.code===d.code).length+1;DB.drawings.push({id:'d'+(++DB.seq.did),pid:p.id,code:d.code,no,title:d.n,t:d.t||null,e:null,ds:d.ds,due:+d.due,forClient:!!d.client,needsApproval:!!(d.client&&d.appr),st:'to_draw',revs:[{n:1,st:'draft',note:'',rc:[]}],q:[]});nd++});
  let inv=0;Object.keys(ob.inv).filter(k=>ob.inv[k]).forEach(k=>{if(k==='client'){p.client.contacts[0].inv=true;notify('invite','client:'+p.id,{site:p.name})}else notify('invite',k,{site:p.name});inv++});
  return {p,nl,nd,inv,fresh,was}}
+/* a finished site (owner's request, 30 Nov 2026): it leaves the lists and Today; nothing on it changes */
+SHEETS.sitedone=(dev,s)=>{const p=pOf(s.id);return {title:'Mark the site completed',sub:p.name,body:`<p>The site leaves Projects, Today and the reminders to agencies. Its rooms, drawings, points and bills stay as they are, and it is found again with the <b>Completed</b> filter on Projects.</p><div class="note">${ic('info')}<span>It can be opened again at any time.</span></div>`,foot:cancelB()+Bt('Mark completed','dositedone',p.id,'gold','check')}};
+/* a photo of the conversation, large */
+SHEETS.pmphoto=(dev,s)=>{const x=ptOf(s.pt),m=x&&(x.msgs||[]).find(y=>y.id===s.id);return {title:m?esc(m.byName||''):'Photo',sub:m?(m.on?fd(m.on)+' · ':'')+(m.at||''):'',wide:true,body:m?`<img class="pmbig" alt="" src="${esc(pmUrl(m,'view'))}">${m.text?`<p class="mt">${esc(m.text)}</p>`:''}`:empty('This photo is not there any more.','info'),foot:Bt('Close','close',null,'ghost')}};
 
 /* ---- desk.js ---- */
 /* Revert Desk: the single window for staff in the browser (rvt_desk), in the Glass theme's own layout:
@@ -836,7 +895,7 @@ function deskToday(dev){const u=me(),it=todayFor(u),ps=myProjects(),on=ps.filter
   <aside class="stack"><div class="sech"><h3>${has(u,'coordinator')?'My sites':'Sites'}</h3>${Bt('New','onb','','sm','plus')}</div>${ps.map(p=>siteCard(p,null,'wide')).join('')}</aside></div>`}
 
 function projHeader(p){return `<div class="prjh"><div class="m"><div class="lbl">${esc(p.label)} · ${esc(p.area)}</div><h1 class="serif">${esc(p.name)}</h1><div class="team">${[p.principal,...p.designers,...p.coords].filter((v,i,a)=>a.indexOf(v)===i).map(s=>av(stf(s).n,'sm')).join('')}<span class="t2">${p.client.n?`client <b>${esc(p.client.n)}</b>`:'no client yet'}${p.coords.length?' · coordinators '+esc(p.coords.map(s=>stf(s).n).join(', ')):''}</span></div></div>
- <div class="phr">${p.onb?stPill(p):''}${Bt(p.onb?'Project configuration':'Configure this project','onb',p.id,p.onb?'sm':'gold','setup')}</div></div>`}
+ <div class="phr">${p.done?`${pill('completed'+(p.doneOn!=null?' · '+fd(p.doneOn):''),'ok','check')}${Bt('Open again','siteopen',p.id,'sm','refresh')}`:`${p.onb?stPill(p):''}${Bt(p.onb?'Project configuration':'Configure this project','onb',p.id,p.onb?'sm':'gold','setup')}${Bt('Mark site completed','sitedone',p.id,'sm ghost','check')}`}</div></div>`}
 function projTab(p,dev){const t=dev.ptab||'picture',pic=picture(p),dws=DB.drawings.filter(d=>d.pid===p.id),pts=DB.points.filter(x=>x.pid===p.id),bills=DB.bills.filter(b=>b.pid===p.id);
  if(t==='picture')return pictureBlock(p,dev);
  if(t==='work')return `<div class="two wk">${workView(p,dev)}<div class="stack">${card('By agency','',`<div class="rows">${byAgency(p)||empty('No agency decided yet.','users')}</div>`)}
@@ -854,10 +913,12 @@ function projTab(p,dev){const t=dev.ptab||'picture',pic=picture(p),dws=DB.drawin
  if(t==='bills')return `<div class="stack">${card('Bills',Bt('Ask for bill','askbill',p.id,'sm gold','plus'),`<div class="rows">${bills.map(b=>billRow(b,dev)).join('')||empty('No bill asked yet.','bill')}</div>`)}${can('money')?card('Money on this project',pill('amounts','gold','lock'),moneyView(bills)):`<div class="note">${ic('lock')}Amounts and totals are shown to the people given access to them.</div>`}</div>`;
  return card('Earlier tasks','<span class="mu f12">made by hand · they keep working as before</span>',`<div class="rows">${p.tasks.map(x=>`<div class="rw"><div class="m"><div class="t1">${esc(x.n)}</div><div class="t2">${esc(x.stage)} · ${x.subs} sub-tasks · ${x.mom} MOM ${x.mom===1?'entry':'entries'}${x.moved?' moved to the new MOM':''}</div></div><div class="r">${/^\d|MOM/i.test(x.n)?'<span class="mu f12">date task · no longer needed for MOM</span>':Bt('Use as a room','taskent',p.id+'|'+x.id,'sm')}</div></div>`).join('')||empty('No hand-made task on this project.','list')}</div>
    <div class="note">${ic('info')}Staff can keep creating tasks by hand. “Use as a room” marks an earlier room task as an entity instead of creating a second one.</div>`)}
-function deskProjects(dev){const ps=myProjects(),p=ps.find(x=>x.id===dev.pid)||ps[0];if(!p)return dhead('Projects','')+empty('No project is visible to you yet.','folder');
+function deskProjects(dev){const done=dev.pfilt==='done',act=myProjects(),fin=doneProjects(),ps=done?fin:act,p=ps.find(x=>x.id===dev.pid)||ps[0];
+ const filt=`<div class="chips pfilt"><button type="button" class="chip" data-a="ui" data-v="pfilt=" aria-pressed="${!done}">Active · ${act.length}</button><button type="button" class="chip" data-a="ui" data-v="pfilt=done" aria-pressed="${done}">${ic('check')}Completed · ${fin.length}</button></div>`;
+ if(!p)return `<div class="split"><aside class="sl"><div class="slh"><h2 class="serif">Projects</h2>${Bt('New','onb','','sm gold','plus')}</div>${filt}</aside><section class="sd">${empty(done?'No completed site yet. A site marked completed is kept here.':'No project is visible to you yet.','folder')}</section></div>`;
  const tabs=p.onb?[['picture','Picture'],['work','Work'],['drawings','Drawings',DB.drawings.filter(d=>d.pid===p.id&&d.st!=='released').length],['mom','MOM',DB.points.filter(x=>x.pid===p.id&&x.st==='open').length],['client','Client'],['bills','Bills'],['tasks','Earlier tasks']]:[['mom','MOM'],['tasks','Earlier tasks']];
  if(!tabs.some(t=>t[0]===(dev.ptab||'picture')))dev.ptab=tabs[0][0];dev.pid=p.id;
- return `<div class="split"><aside class="sl" data-sc="plist"><div class="slh"><h2 class="serif">Projects</h2>${Bt('New','onb','','sm gold','plus')}</div>${ps.map(x=>siteCard(x,dev,'row')).join('')}</aside>
+ return `<div class="split"><aside class="sl" data-sc="plist"><div class="slh"><h2 class="serif">Projects</h2>${Bt('New','onb','','sm gold','plus')}</div>${filt}${ps.map(x=>siteCard(x,dev,'row')).join('')}</aside>
   <section class="sd" data-sc="pdetail">${projHeader(p)}${!p.onb?`<div class="note gold big">${ic('layers')}<span><b>This project runs the earlier way.</b> ${p.tasks.length} hand-made tasks and their MOM entries are here. Configure it to add rooms, trades and drawings beside what is there; nothing is converted or removed.</span></div>`:''}
   ${tabsH(dev,'ptab',tabs)}${projTab(p,dev)}</section></div>`}
 
@@ -902,10 +963,11 @@ function deskSetup(dev){const own=can('setup'),t=own?(dev.stab||'settings'):'age
  const sw=(k,on,label,hint)=>`<button type="button" class="sw-row" data-a="setting" data-v="${k}" aria-pressed="${on}"><i class="switch"></i><div><b>${label}</b><small>${hint}</small></div></button>`;
  const stp=(k,label,hint)=>`<div class="sw-row"><div class="stepper"><button type="button" class="ib" data-a="limit" data-v="${k}|-1" aria-label="Less">−</button><b class="num">${s.lim[k]}</b><button type="button" class="ib" data-a="limit" data-v="${k}|1" aria-label="More">+</button></div><div><b>${label}</b><small>${hint}</small></div></div>`;
  if(t==='settings')b=`<div class="two">${card('Rules','',sw('approval',s.approval,'Release needs the principal’s approval','On: a designer sends for approval and the principal approves. Off: the designer releases directly.')+sw('clientConfirm',s.clientConfirm,'Client points need the office to confirm','On: a point for the client appears to them only after the office confirms it.'))}
-   ${card('Day limits for the project picture','',stp('open','Drawing not opened','days after release before it becomes a blocker (B8)')+stp('q','Question unanswered','working days before it becomes a blocker (B9)')+stp('bill','Bill not reviewed','days after upload before it becomes a blocker (B10)')+stp('stuck','Stuck','a blocker older than this many days turns the project “Stuck”'))}</div>
+   ${card('Day limits for the project picture','',stp('open','Drawing not opened','days after release before it becomes a blocker (B8)')+stp('q','Question unanswered','working days before it becomes a blocker (B9)')+stp('bill','Bill not reviewed','days after upload before it becomes a blocker (B10)')+stp('stuck','Stuck','a blocker older than this many days turns the project “Stuck”')+stp('remind','Remind agencies of open points','every this many days, and on the point’s last day, until the agency marks it done (WhatsApp; 0 = never)'))}</div>
    ${card('WhatsApp','',sw('sending',s.sending,'Sending is on','Off: nothing leaves; every message is logged as “held”. Always off on a test copy.')+`<div class="kv"><div><span>Dedicated number</span><b class="mono">${s.number}</b></div><div><span>Connector</span><b class="c-ok">paired · caps per minute and per day stay on</b></div></div>`)}`;
- if(t==='trades')b=card('Trades',Bt('Add a trade','sheet','addtrade','sm gold','plus'),`<div class="tw"><table class="tb"><thead><tr><th>Trade</th><th>Short</th><th>ગુજરાતી</th><th>हिंदी</th><th>Agencies</th></tr></thead><tbody>${TRADES.map(x=>`<tr><td><b>${esc(x.n)}</b></td><td class="mono">${esc(x.s)}</td><td class="gu">${esc(x.gu)}</td><td class="gu">${esc(x.hi)}</td><td>${DB.agencies.filter(a=>a.tr.includes(x.id)).length}</td></tr>`).join('')}</tbody></table></div>`);
- if(t==='rooms')b=card('Room types and their usual trades','<span class="mu f12">tap to change what is pre-ticked at onboarding</span>',`<div class="gw"><table class="gr tks"><thead><tr><th></th>${TRADES.slice(0,14).map(x=>`<th><div class="gh">${esc(x.s)}</div></th>`).join('')}</tr></thead><tbody>${ETYPES.map(e=>`<tr><th><div class="ge">${esc(e.n)}</div><div class="gs mu">${e.kind}</div></th>${TRADES.slice(0,14).map(x=>`<td><button type="button" class="tk" data-a="ettoggle" data-v="${esc(e.n)}|${x.id}" aria-pressed="${e.tr.includes(x.id)}" aria-label="${esc(e.n+' '+x.n)}">${ic('check')}</button></td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
+ if(t==='trades')b=card('Trades',Bt('Add a trade','sheet','addtrade','sm gold','plus'),`<div class="tw"><table class="tb"><thead><tr><th>Trade</th><th>Short</th><th>ગુજરાતી</th><th>हिंदी</th><th>Agencies</th><th>Phases of the work <span class="mu f12">· a line names the one it is at</span></th></tr></thead><tbody>${TRADES.map(x=>`<tr><td><b>${esc(x.n)}</b></td><td class="mono">${esc(x.s)}</td><td class="gu">${esc(x.gu)}</td><td class="gu">${esc(x.hi)}</td><td>${DB.agencies.filter(a=>a.tr.includes(x.id)).length}</td>
+   <td><div class="phed">${(PH[x.id]||[]).map((ph,i)=>`<span class="chip phc"><i class="mono">${i+1}</i>${esc(ph.n)}<button type="button" class="ib xs" data-a="delphase" data-v="${x.id}|${ph.id}" aria-label="Take ${esc(ph.n)} off">${ic('x')}</button></span>`).join('')}<span class="phadd">${fin(dev,'np_'+x.id,'Add a phase')}<button type="button" class="ib xs" data-a="addphase" data-v="${x.id}" aria-label="Add the phase">${ic('plus')}</button></span></div></td></tr>`).join('')}</tbody></table></div>`);
+ if(t==='rooms')b=card('Room types and their usual trades','<span class="mu f12">tap to change what is pre-ticked at onboarding</span>',`<div class="gw"><table class="gr tks"><thead><tr><th></th>${TRADES.map(x=>`<th><div class="gh">${esc(x.s)}</div></th>`).join('')}</tr></thead><tbody>${ETYPES.map(e=>`<tr><th><div class="ge">${esc(e.n)}</div><div class="gs mu">${e.kind}</div></th>${TRADES.map(x=>`<td><button type="button" class="tk" data-a="ettoggle" data-v="${esc(e.n)}|${x.id}" aria-pressed="${e.tr.includes(x.id)}" aria-label="${esc(e.n+' '+x.n)}">${ic('check')}</button></td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
  if(t==='presets')b=`<div class="pgrid">${PRESETS.map(p=>card(esc(p.n),pill(p.kind,'plain'),`<div class="chips ro">${p.e.map(e=>`<span class="chip">${esc(e[0])}${e[1]>1?' × '+e[1]:''}</span>`).join('')}<span class="chip">Whole site</span></div>`)).join('')}</div>`;
  if(t==='sets')b=card('Standard drawing sets','<span class="mu f12">proposed at onboarding for every ticked trade</span>',`<div class="tw"><table class="tb"><thead><tr><th>Code</th><th>Drawing</th><th>Trade</th><th>For client</th><th>Client approves</th><th class="ar">Due after</th></tr></thead><tbody>${DTYPES.map((x,i)=>`<tr><td><span class="sheet">${x.code}</span></td><td><b>${esc(x.n)}</b></td><td>${x.t?esc(TX[x.t].n):'<span class="c-gold b">General set</span>'}</td>
    <td><button type="button" class="tk" data-a="dtflag" data-v="${i}|client" aria-pressed="${x.client}" aria-label="for client">${ic('check')}</button></td><td><button type="button" class="tk" data-a="dtflag" data-v="${i}|appr" aria-pressed="${x.appr}" aria-label="client approves">${ic('check')}</button></td><td class="ar num">${x.off} d</td></tr>`).join('')}</tbody></table></div>`);
@@ -956,11 +1018,12 @@ function staffHTML(dev){const u=me();
   body=`<section class="ink hero"><div class="tbr"><span>Today</span><span>${plural(ps.length,'site')}</span></div><div class="hnum"><b data-cu="${it.length}">${it.length}</b><span>${it.length===1?'thing':'things'} to do<br>right now</span>${first?`<button type="button" class="btn brz" data-a="startq">${ic('play')}<span>Start</span></button>`:''}</div>
     ${first?`<p class="hnext"><span class="lbl">First</span>${esc(first.text)} · ${esc(first.p.name)}</p>`:'<p class="hnext">All clear. Nothing waits for you.</p>'}${street(ps,workShare,p=>p.onb?DB.points.filter(x=>x.pid===p.id&&x.st==='open').length+' open':'configure')}</section>
    <div class="sech"><h3>To do</h3>${weekChip(u)}</div>${todoList(dev,it)}`}
- if(t.s==='projects'){bar=abar('Projects',plural(myProjects().length,'site'),{serif:1,right:Bt('New','onb','','sm gold','plus')});body=`<div class="stack">${myProjects().map(p=>siteCard(p,null,'wide')).join('')}</div>`}
+ if(t.s==='projects'){const done=dev.pfilt==='done',ps=done?doneProjects():myProjects();bar=abar('Projects',plural(ps.length,'site')+(done?' · completed':''),{serif:1,right:Bt('New','onb','','sm gold','plus')});
+  body=`<div class="chips pfilt"><button type="button" class="chip" data-a="ui" data-v="pfilt=" aria-pressed="${!done}">Active · ${myProjects().length}</button><button type="button" class="chip" data-a="ui" data-v="pfilt=done" aria-pressed="${done}">${ic('check')}Completed · ${doneProjects().length}</button></div><div class="stack">${ps.map(p=>siteCard(p,null,'wide')).join('')||empty(done?'No completed site yet.':'No project is visible to you yet.','folder')}</div>`}
  if(t.s==='project'){const p=pOf(t.id);dev.pid=p.id;hideNav=true;
   const tabs=p.onb?[['picture','Picture'],['work','Work'],['drawings','Drawings'],['mom','MOM'],['client','Client'],['bills','Bills'],['tasks','Earlier']]:[['mom','MOM'],['tasks','Earlier tasks']];if(!tabs.some(x=>x[0]===(dev.ptab||'picture')))dev.ptab=tabs[0][0];key+=dev.ptab;
-  bar=abar(esc(p.name),esc(p.label)+' · '+esc(p.area),{back:1,serif:1,right:`<button type="button" class="ib" data-a="onb" data-v="${p.id}" aria-label="Project configuration">${ic('setup')}</button>`})+tabsH(dev,'ptab',tabs);
-  body=(!p.onb?`<div class="note gold">${ic('layers')}<span><b>Runs the earlier way.</b> Tap the settings icon to configure rooms, trades and drawings beside what is there.</span></div>`:'')+projTab(p,dev)}
+  bar=abar(esc(p.name),esc(p.label)+' · '+esc(p.area),{back:1,serif:1,right:(p.done?'':`<button type="button" class="ib" data-a="sitedone" data-v="${p.id}" aria-label="Mark site completed">${ic('check')}</button>`)+`<button type="button" class="ib" data-a="onb" data-v="${p.id}" aria-label="Project configuration">${ic('setup')}</button>`})+tabsH(dev,'ptab',tabs);
+  body=(p.done?`<div class="note ok">${ic('check')}<span><b>Site completed${p.doneOn!=null?' · '+fd(p.doneOn):''}.</b> It is off the lists.</span>${Bt('Open again','siteopen',p.id,'sm','refresh')}</div>`:'')+(!p.onb?`<div class="note gold">${ic('layers')}<span><b>Runs the earlier way.</b> Tap the settings icon to configure rooms, trades and drawings beside what is there.</span></div>`:'')+projTab(p,dev)}
  if(t.s==='dwg'){const d=dOf(t.id);hideNav=true;bar=abar(sheetNo(d),esc(pOf(d.pid).name),{back:1});body=dwgDetail(d,dev)}
  if(t.s==='drawings'){const ps=myProjects().map(p=>p.id),all=DB.drawings.filter(d=>ps.includes(d.pid)),G={draw:all.filter(d=>d.st==='to_draw'||d.st==='in_progress'),awaiting:all.filter(d=>d.st==='awaiting'),release:all.filter(d=>d.st==='approved'),released:all.filter(d=>d.st==='released'),unopened:all.filter(d=>d.st==='released'&&cur(d).rc.some(r=>r.opened==null)),q:all.filter(d=>d.q.some(q=>!q.ans))};
   /* questions waiting for an answer come first, and the screen opens on them */
@@ -1032,7 +1095,7 @@ function agencyHTML(dev){const a=agOf(UI.agency),L=UI.lang.agency,T=k=>tr(k,L),g
   else{const open=x.st==='open',f=dev.f,chk=open&&x.rev==='check',chg=open&&x.rev==='change';bar=abar(T('pt_no')+' '+x.n,esc(p.name)+' · '+esc(x.e?entN(p,x.e):T('pt_site')),{back:1,right:chk?pill(T('pt_sentp'),'gold','clock'):open?'':pill(T('done'),'ok','check')});
    body=`<div class="card solid"><div class="rw">${open?calTile(x.due,L):`<span class="mi ok">${ic('check')}</span>`}<div class="m"><div class="t1"><span class="tx ptx">${esc(x.text)}</span></div><div class="t2">${T('pt_from')}${x.on!=null?' · '+fd(x.on):''}${open&&x.due!=null?' · '+T('by')+' '+fd(x.due):''}</div></div></div>${chg?`<div class="note bad chgn">${ic('refresh')}<span><b>${T('pt_chg')}</b>${x.chgOn!=null?' · '+fd(x.chgOn):''}<br>${esc(x.chg)}</span></div>`:''}${ptBA(x,L)}</div>
     ${chk?`<div class="note gold">${ic('clock')}<span>${T('pt_wait')}${x.doneOn!=null?' · '+fd(x.doneOn):''}${x.note?' · '+esc(x.note):''}</span></div>`:open?`<div class="card solid"><header class="hd"><h3>${chg?T('pt_again'):T('pt_done')}</h3></header><button type="button" class="drop pht ${f.ad_photo?'on':''}" data-a="tog" data-v="ad_photo" aria-pressed="${!!f.ad_photo}">${f.ad_photo&&pickedImg('ad_photo')?`<img alt="" src="${pickedImg('ad_photo')}">`:ic(f.ad_photo?'check':'cam')}<span>${T('pt_proof')}${f.ad_photo?' ✓':''}</span></button>${fld(T('pt_note'),fin(dev,'ad_note',''))}${Bt(T('pt_done'),'agdone',x.id,'gold lg blk','check')}</div>`
-     :`<div class="note ok">${ic('check')}<span>${T('done')}${x.closedOn!=null?' · '+fd(x.closedOn):''}${x.doneBy?' · '+esc(x.doneBy):''}${x.note?' · '+esc(x.note):''}</span></div>`}`}}
+     :`<div class="note ok">${ic('check')}<span>${T('done')}${x.closedOn!=null?' · '+fd(x.closedOn):''}${x.doneBy?' · '+esc(x.doneBy):''}${x.note?' · '+esc(x.note):''}</span></div>`}<div class="card solid">${ptChat(x,dev,L)}</div>`}}
  if(t.s==='drawings'){bar=abar(T('drawings'),T('current'),{serif:1});body=dws.length?`<div class="dgal">${dws.map(dcard).join('')}</div>`:`<div class="card solid">${empty(T('allclear'),'dwg')}</div>`}
  if(t.s==='dwg'){const d=dOf(t.id),r=cur(d),qs=d.q.filter(q=>q.by===a.id);hide=true;bodyCls='momb';bar=abar(esc(d.title),sheetNo(d)+' · '+T('rev')+' '+r.n+' · '+esc(pOf(d.pid).name),{back:1});
   body=`<div class="momc chat"><div class="viewer">${dwgPaper(d)}</div><div class="note ok">${ic('check')}${T('current')} · ${fd(r.relOn)}</div>${qs.length?`<div class="q">${thMsgs({d,by:a.id,qs}).map(m=>m.k==='in'?`<div class="qb out"><div class="lbl">${T('yourq')} · ${fd(m.on)}</div>${esc(m.text)}${m.q.photo?phOf('question',m.q):''}</div>`:`<div class="qb in"><div class="lbl">Revert · ${esc(stf(m.q.ansBy).n)}</div>${esc(m.text)}</div>`).join('')}</div>`:''}
@@ -1147,6 +1210,24 @@ const A={
  sheet(v,el,dev){const [k,id]=v.split('|');openSheet(dev,k,{id})},
  signin(v,el,dev){dev.signed=true;dev.sheet=null;if(dev.phone)dev.stack=[{s:'today'}];else dev.sec='today';dev._k='';flash(dev,'Welcome, '+me().n)},signout(v,el,dev){dev.signed=false;dev.sheet=null;dev.si={step:'lang'};dev.stack=[{s:dev.id==='staff'?'today':'home'}]},
  asuser(v){UI.user=v},
+ /* the conversation on a point: a line or a photo, and voice notes recorded here */
+ pmsend(v,el,dev){const x=ptOf(v),f=dev.f,L=dev.id==='agency'?UI.lang.agency:'en',text=(f.pm_text||'').trim(),photo=!!f.pm_photo;if(!x)return;
+  if(!text&&!photo)return toast(tr('pm_empty',L),'wait');
+  const ag=dev.id==='agency',by=ag?UI.agency:UI.user,byName=ag?((agOf(UI.agency).people||[])[0]||{n:agN(UI.agency)}).n:(me().full||me().n);
+  OP.pointSay(x,{k:photo?'photo':'text',text,by,byName,url:photo?pickedImg('pm_photo'):''});f.pm_text='';f.pm_photo=false},
+ voicestart(v,el,dev){const x=ptOf(v),L=dev.id==='agency'?UI.lang.agency:'en';if(!x)return;VOICE.start(x.id,()=>render(),code=>toast(tr('pm_'+code,L),'wait'))},
+ voicestop(v,el,dev){const x=ptOf(v);if(!x)return;const ag=dev.id==='agency',by=ag?UI.agency:UI.user,byName=ag?((agOf(UI.agency).people||[])[0]||{n:agN(UI.agency)}).n:(me().full||me().n);
+  VOICE.stop(clip=>{OP.pointSay(x,{k:'voice',text:'',by,byName,secs:clip.secs,url:clip.url,voice:clip});render()})},
+ voicecancel(v,el,dev){VOICE.stop(null)},
+ pmview(v,el,dev){const [pt,id]=v.split('|');openSheet(dev,'pmphoto',{pt,id,back:dev.sheet&&dev.sheet.k!=='pmphoto'?dev.sheet:null})},
+ stagepick(v,el,dev){const f=dev.f;f.c_ph=v;if(f.c_st!=='work'&&f.c_st!=='wait')f.c_st='work'},
+ /* a finished site, and one opened again */
+ sitedone(v,el,dev){openSheet(dev,'sitedone',{id:+v})},
+ dositedone(v,el,dev){const p=pOf(v);OP.complete(p,true);dev.sheet=null;if(dev.phone&&dev.stack.length>1)dev.stack.pop();else dev.pid=null;toast(`${p.name} is completed. It is under Completed on Projects.`)},
+ siteopen(v,el,dev){const p=pOf(v);OP.complete(p,false);toast(`${p.name} is open again.`)},
+ /* phases of a trade's work (Setup > Trades) */
+ addphase(v,el,dev){const k='np_'+v,n=(dev.f[k]||'').trim();if(!n)return toast('Type the phase, e.g. Wiring.','wait');if((PH[v]||[]).some(x=>x.n.toLowerCase()===n.toLowerCase()))return toast('That phase is there already.','wait');OP.addPhase(v,n);dev.f[k]='';toast(`${TX[v].n}: phase “${n}” added.`)},
+ delphase(v,el,dev){const [t,id]=v.split('|'),n=phN(t,id);OP.delPhase(t,id);toast(`${TX[t].n}: phase “${n}” taken off the list. Lines at it keep it.`)},
  /* projects, onboarding */
  proj(v,el,dev){openProj(dev,v,'picture')},
  onb(v,el,dev){obStart(dev,v?+v:null);if(dev.phone)dev.stack.push({s:'onboard'});else dev.sec='onboard'},
@@ -1157,7 +1238,7 @@ const A={
  obset(v,el,dev){const i=v.indexOf('=');dev.ob[v.slice(0,i)]=v.slice(i+1)},obmulti(v,el,dev){const [k,id]=v.split('='),a=dev.ob[k],i=a.indexOf(id);i<0?a.push(id):a.splice(i,1)},
  obpreset(v,el,dev){obPreset(dev.ob,v)},obtask(v,el,dev){dev.ob.ents.unshift({u:++OBU,n:v,ty:guessType(v),task:v})},obdel(v,el,dev){dev.ob.ents.splice(+v,1)},
  obadd(v,el,dev){const ob=dev.ob,ty=ETX[v]?v:'Other room',n=ob.ents.filter(e=>e.n.replace(/ \d+$/,'')===v).length;ob.ents.splice(Math.max(0,ob.ents.length-(ob.ents.some(e=>e.ty==='Whole site')?1:0)),0,{u:++OBU,n:n?v+' '+(n+1):v,ty})},
- obtrade(v,el,dev){dev.ob.tr[v].on=!dev.ob.tr[v].on},obtick(v,el,dev){const [u,t]=v.split('|'),ob=dev.ob,e=ob.ents.find(x=>x.u==u);ob.ticks[u+'|'+t]=!obTick(ob,e,t)},
+ obtrade(v,el,dev){const o=dev.ob.tr[v]||(dev.ob.tr[v]={on:false,ag:'',by:7,had:false});o.on=!o.on},obtick(v,el,dev){const [u,t]=v.split('|'),ob=dev.ob,e=ob.ents.find(x=>x.u==u);ob.ticks[u+'|'+t]=!obTick(ob,e,t)},
  obdraw(v,el,dev){const d=dev.ob.dr[+v];d.on=!d.on},obdue(v,el,dev){const [i,n]=v.split('|');dev.ob.dr[+i].due=Math.max(0,dev.ob.dr[+i].due+ +n)},
  obflag(v,el,dev){const [i,k]=v.split('|'),d=dev.ob.dr[+i];d[k]=!d[k];if(!d.client)d.appr=false},
  obadddraw(v,el,dev){const ob=dev.ob;if(!ob.nd.trim())return toast('Type the drawing’s name first.','wait');ob.dr.push({code:'AD',n:ob.nd.trim(),t:'',on:true,ds:ob.designers[0]||(DB.staff.find(u=>has(u,'designer'))||{id:''}).id,due:14,client:false,appr:false,custom:true});ob.nd=''},
@@ -1166,13 +1247,13 @@ const A={
   flash(dev,r.was?'Saved':'Project started','check',!r.was);toast(`${r.p.name}: ${plural(r.nl,'work line')} and ${plural(r.nd,'drawing')} added${r.inv?' · '+plural(r.inv,'invitation')+' '+sent():''}.`)},
  taskent(v,el,dev){const [pid,n]=v.split('|'),p=pOf(pid);p.ents.push({id:'e'+p.id+'_t'+p.ents.length,n,ty:guessType(n)});p.tasks=p.tasks.filter(t=>t.n!==n);toast(`“${n}” is now a room of ${p.name}. Tick its trades in Project configuration.`)},
  /* work grid */
- cell(v,el,dev){const [pid,lid]=v.split('|'),l=pOf(pid).lines.find(x=>x.id===lid);dev.backRoom=!!(dev.sheet&&dev.sheet.k==='room');Object.assign(dev.f,{c_st:l.st,c_cause:l.cause||'',c_ref:l.ref||'',c_note:l.note||'',c_new:'',c_ag:l.ag||''});openSheet(dev,'cell',{pid:+pid,lid})},
+ cell(v,el,dev){const [pid,lid]=v.split('|'),l=pOf(pid).lines.find(x=>x.id===lid);dev.backRoom=!!(dev.sheet&&dev.sheet.k==='room');Object.assign(dev.f,{c_st:l.st,c_cause:l.cause||'',c_ref:l.ref||'',c_note:l.note||'',c_new:'',c_ag:l.ag||'',c_ph:l.ph?String(l.ph):''});openSheet(dev,'cell',{pid:+pid,lid})},
  savecell(v,el,dev){const [pid,lid]=v.split('|'),p=pOf(pid),l=p.lines.find(x=>x.id===lid),f=dev.f;let ref=f.c_ref;
   if(f.c_st==='wait'){if(!f.c_cause)return toast('“Waiting” always names its cause. Pick one.','wait');
    if(f.c_cause==='client'&&f.c_new&&f.c_new.trim())ref=OP.addPoint({pid:p.id,kind:'client',party:'client',text:f.c_new.trim(),e:l.e,due:3}).id;
    if((f.c_cause==='drawing'||f.c_cause==='trade')&&!ref)return toast(f.c_cause==='drawing'?'Choose the drawing it waits for.':'Choose the trade it waits for.','wait');
    if((f.c_cause==='material'||f.c_cause==='other')&&!(f.c_note||'').trim())return toast('Add a short note: what is it waiting for?','wait')}
-  l.ag=f.c_ag||null;OP.setLine(p,l,f.c_st,{cause:f.c_cause,ref,note:f.c_note});dev.sheet=dev.backRoom?{k:'room',pid:p.id,eid:l.e}:null;dev.backRoom=false;toast(`${entN(p,l.e)} · ${TX[l.t].n}: ${LS[l.st][0]}${l.st==='wait'?' for '+waitText(p,l):''}`)},
+  l.ag=f.c_ag||null;const ph=(PH[l.t]||[]).length?(f.c_st==='work'||f.c_st==='wait'?(f.c_ph||null):f.c_st==='ns'?null:undefined):undefined;OP.setLine(p,l,f.c_st,{cause:f.c_cause,ref,note:f.c_note,ph});dev.sheet=dev.backRoom?{k:'room',pid:p.id,eid:l.e}:null;dev.backRoom=false;toast(`${entN(p,l.e)} · ${TX[l.t].n}: ${LS[l.st][0]}${l.ph&&(l.st==='work'||l.st==='wait')?' at '+phN(l.t,l.ph):''}${l.st==='wait'?' for '+waitText(p,l):''}`)},
  markdone(v,el,dev){const [pid,lid]=v.split('|'),p=pOf(pid),l=p.lines.find(x=>x.id===lid);OP.setLine(p,l,'done');dev.sheet=null;flash(dev,'Done');toast(`${entN(p,l.e)} · ${TX[l.t].n} marked done.`)},
  assign(v,el,dev){const [pid,t]=v.split('|'),pl=planOf(pOf(pid),t);dev.f.a_ag=pl.ag||'';dev.f.a_by=7;dev.f.a_by_c=false;openSheet(dev,'assign',{pid:+pid,t})},
  saveassign(v,el,dev){const [pid,t]=v.split('|'),p=pOf(pid),by=dueOf(dev.f,'a_by');if(!dev.f.a_ag&&isNaN(by))return toast(DMYHINT,'wait');OP.assign(p,t,dev.f.a_ag,by);dev.sheet=null;toast(dev.f.a_ag?`${TX[t].n}: ${agN(dev.f.a_ag)}. Its ${plural(p.lines.filter(l=>l.t===t).length,'work line')} now carry this agency.`:`${TX[t].n} stays undecided until ${fd(by)}.`)},
@@ -1230,12 +1311,14 @@ const A={
  copylink(v){toast('Secure link copied: revert.co.in/c/'+pOf(v).name.toLowerCase().replace(/\W+/g,'-')+'-7f3k')},
  /* setup */
  setting(v){DB.set[v]=!DB.set[v];toast({approval:DB.set.approval?'Releases need the principal’s approval.':'Designers now release directly.',clientConfirm:DB.set.clientConfirm?'Client points wait for the office to confirm.':'Client points now show to the client at once.',sending:DB.set.sending?'WhatsApp sending is on.':'Sending is off. Messages are logged as “held”.'}[v])},
- limit(v){const [k,n]=v.split('|');DB.set.lim[k]=Math.max(1,DB.set.lim[k]+ +n)},
+ limit(v){const [k,n]=v.split('|');DB.set.lim[k]=k==='remind'?Math.max(0,Math.min(30,(DB.set.lim[k]||0)+ +n)):Math.max(1,DB.set.lim[k]+ +n)},
  ettoggle(v){const [n,t]=v.split('|'),e=ETX[n],i=e.tr.indexOf(t);i<0?e.tr.push(t):e.tr.splice(i,1)},dtflag(v){const [i,k]=v.split('|');DTYPES[+i][k]=!DTYPES[+i][k]},
  roletog(v){if(!can('setup'))return toast('Only people with Setup change roles.','wait');const [s,r]=v.split('|'),u=stf(s),i=u.roles.indexOf(r),before=[...u.roles];i<0?u.roles.push(r):u.roles.length>1&&u.roles.splice(i,1);
   /* a role given brings its usual access; a role taken away takes what only it brought (the server does the same) */
   if(u.acc){const of=rs=>new Set(rs.flatMap(x=>ACCROLE[x]||[])),keep=of(u.roles),gone=[...of(before.filter(x=>!u.roles.includes(x)))].filter(k=>!keep.has(k)),add=[...of(u.roles.filter(x=>!before.includes(x)))];u.acc=[...new Set([...u.acc,...add])].filter(k=>!gone.includes(k))}},
- doaddtrade(v,el,dev){const f=dev.f,n=(f.nt_n||'').trim();if(!n)return toast('Type the trade’s name.','wait');const t={id:'t'+TRADES.length,n,s:n.slice(0,5),gu:f.nt_gu||n,hi:f.nt_hi||n};TRADES.push(t);TX[t.id]=t;f.nt_n=f.nt_gu=f.nt_hi='';dev.sheet=null;toast(`Trade “${n}” added. It is offered at the next onboarding.`)},
+ doaddtrade(v,el,dev){const f=dev.f,n=(f.nt_n||'').trim();if(!n)return toast('Type the trade’s name.','wait');const t={id:'t'+TRADES.length,n,s:n.slice(0,5),gu:f.nt_gu||n,hi:f.nt_hi||n};TRADES.push(t);TX[t.id]=t;f.nt_n=f.nt_gu=f.nt_hi='';dev.sheet=null;
+  /* added from the project's trades step: it is on for this project at once */
+  if(dev.ob){dev.ob.tr[t.id]={on:true,ag:'',by:7,had:false};toast(`Trade “${n}” added and ticked for this project.`)}else toast(`Trade “${n}” added. It is offered at the next onboarding.`)},
  doaddagency(v,el,dev){const f=dev.f;if(!(f.na_n||'').trim()||!f.na_t)return toast('Give the firm’s name and its trade.','wait');const g={id:'a'+(DB.agencies.length+1),n:f.na_n.trim(),tr:[f.na_t],lang:f.na_l||'gu',people:[{n:f.na_p||'Owner',ph:f.na_ph||'—'}]},back=dev.sheet&&dev.sheet.back;DB.agencies.push(g);f.na_n=f.na_p=f.na_ph='';dev.sheet=back||null;if(back&&back.k==='assign')f.a_ag=g.id;toast(back?'Agency added. Save to give it this trade.':'Agency added.')},
  /* agency and client apps */
  silang(v,el,dev){UI.lang[dev.id]=v;dev.si.step='phone';dev.f.si_ph=dev.id==='agency'?agOf(UI.agency).people[0].ph:pOf(UI.clientPid).client.contacts[0].ph},
@@ -1478,7 +1561,7 @@ const T=k=>tr(k,L());
 /* ---------- one snapshot fills everything ---------- */
 function setMasters(m){if(!m)return;const fill=(a,b)=>{a.length=0;(b||[]).forEach(x=>a.push(x))},clear=o=>Object.keys(o).forEach(k=>delete o[k]);APP.masters=m;
  fill(TRADES,m.trades);clear(TX);TRADES.forEach(t=>TX[t.id]=t);fill(ETYPES,m.etypes);clear(ETX);ETYPES.forEach(e=>ETX[e.n]=e);
- fill(PRESETS,m.presets);fill(EXTRAS,m.extras);fill(DEFAULT_TRADES,m.default_trades);fill(DTYPES,m.dtypes);
+ fill(PRESETS,m.presets);fill(EXTRAS,m.extras);fill(DEFAULT_TRADES,m.default_trades);fill(DTYPES,m.dtypes);clear(PH);Object.assign(PH,m.phases||{});
  if(m.templates){clear(TPL);Object.assign(TPL,m.templates)}}
 function setDay(iso){const [y,mo,d]=iso.split('-').map(Number);BASE=Date.UTC(y,mo-1,d);
  const t=new Date(),h=t.getHours();NOW=((h%12)||12)+':'+String(t.getMinutes()).padStart(2,'0')+(h<12?' am':' pm')}
@@ -1525,7 +1608,8 @@ function setOffline(v){v=!!v;if(!!UI.offline===v)return;UI.offline=v;clearInterv
 
 /* ---------- the outbox: in order, one at a time; kept on the phone until it has gone ---------- */
 const mapIds=v=>typeof v==='string'?(APP.ids[v]||v):Array.isArray(v)?v.map(mapIds):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,mapIds(x)])):v;
-function remapUI(){const d=myDev();['drawer','vid'].forEach(k=>{if(APP.ids[d[k]])d[k]=APP.ids[d[k]]});(d.stack||[]).forEach(x=>{if(APP.ids[x.id])x.id=APP.ids[x.id]});if(d.sheet)Object.keys(d.sheet).forEach(k=>{if(APP.ids[d.sheet[k]])d.sheet[k]=APP.ids[d.sheet[k]]})}
+function remapUI(){const d=myDev();['drawer','vid'].forEach(k=>{if(APP.ids[d[k]])d[k]=APP.ids[d[k]]});
+ if(d.ob&&d.ob.tr)Object.keys(d.ob.tr).forEach(k=>{const n=APP.ids[k];if(n&&n!==k&&!d.ob.tr[n]){d.ob.tr[n]=d.ob.tr[k];delete d.ob.tr[k]}});(d.stack||[]).forEach(x=>{if(APP.ids[x.id])x.id=APP.ids[x.id]});if(d.sheet)Object.keys(d.sheet).forEach(k=>{if(APP.ids[d.sheet[k]])d.sheet[k]=APP.ids[d.sheet[k]]})}
 function send(method,path,body,tmp){APP.queue.push({m:method,p:path,b:body,tmp});markQueue();stash();pump()}
 const sync=(name,args,tmp)=>send('POST','/staff/op',{name,args},tmp);
 async function pump(){if(APP.busy||!APP.role)return;if(!APP.queue.length){if(UI.offline)reload(true);return}
@@ -1544,7 +1628,7 @@ const uid=()=>'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const takeImg=(...keys)=>{for(const k of keys){const g=APP.img[k];if(g){delete APP.img[k];return g.b64}}return ''};
 
 /* staff: the same operations as the desk */
-wrapOP('setLine',(r,p,l,st,x)=>sync('set_line',{line:l.id,state:st,cause:(x||{}).cause||'',ref:(x||{}).ref||'',note:(x||{}).note||'',agency:l.ag||''}));
+wrapOP('setLine',(r,p,l,st,x)=>sync('set_line',Object.assign({line:l.id,state:st,cause:(x||{}).cause||'',ref:(x||{}).ref||'',note:(x||{}).note||'',agency:l.ag||''},x&&x.ph!==undefined?{phase:x.ph||''}:{})));
 wrapOP('assign',(r,p,t,ag,by)=>sync('assign',{project:p.id,trade:t,agency:ag||'',by:by==null||isNaN(by)?7:by}));
 wrapOP('sendForApproval',(r,d,note)=>{const f=APP.pdf;APP.pdf=null;sync('send_for_approval',{drawing:d.id,note:note||'',file:f?f.b64:'',name:f?f.name:''})});
 wrapOP('approve',(r,d)=>sync('approve',{drawing:d.id}));
@@ -1559,6 +1643,15 @@ wrapOP('access',(r,u,k,on)=>sync('access',{user:u.id,key:k,on:!!on}));
 wrapOP('solvePoint',(r,x)=>sync('solve_point',{point:x.id}));
 wrapOP('changePoint',(r,x,note)=>sync('change_point',{point:x.id,note:note||''}));
 wrapOP('say',(r,d,by,text)=>sync('say',{drawing:d.id,to:by,text},d.q[d.q.length-1].id));
+/* the conversation on a point (30 Nov 2026): the office through its operation, the agency through its own route */
+wrapOP('pointSay',(m,x,o)=>{const body={text:o.text||'',kind:o.k,secs:o.secs||0,file:o.k==='photo'?takeImg('pm_photo'):o.k==='voice'?o.voice.b64:'',mime:o.k==='voice'?o.voice.mime:o.k==='photo'?'image/jpeg':''};
+ if(APP.role==='agency')send('POST','/agency/points/'+num(x.id)+'/say',body);else sync('point_say',Object.assign({point:x.id},body))});
+pmUrl=function(m,size){if(m.url)return m.url;const id=num(m.id);if(!id||id.length>=12)return '';return `${API}/files/pmsg/${id}${size?'?size='+size:''}`};
+/* a trade added from the trades step of the wizard */
+const addtrade0=A.doaddtrade;A.doaddtrade=function(v,el,dev){const f=dev.f,a={name:(f.nt_n||'').trim(),gu:f.nt_gu||'',hi:f.nt_hi||''},n=TRADES.length;addtrade0.apply(A,arguments);if(TRADES.length>n)sync('add_trade',a,TRADES[TRADES.length-1].id)};
+wrapOP('addPhase',(ph,t,n)=>sync('add_phase',{trade:t,name:n}));
+wrapOP('delPhase',(r,t,id)=>sync('del_phase',{phase:id}));
+wrapOP('complete',(r,p,on)=>sync('complete',{project:p.id,on:!!on}));
 wrapOP('agencyDone',(r,x,note)=>send('POST','/agency/points/'+num(x.id)+'/done',{note:note||'',photo:takeImg('ad_photo')}));
 wrapOP('seenNotes',()=>send('POST','/me/notifications/seen',{}));
 wrapOP('sendParty',(n,v,key)=>{if(n)sync('send_party',{visit:v.id,key})});
@@ -1622,7 +1715,7 @@ A.obfinish=function(v,el,dev){const ob=dev.ob;if(!ob||APP.saving)return;if(obChe
 /* ---------- camera, files, drawings ---------- */
 const fmtSize=n=>n>=1e6?(n/1e6).toFixed(1)+' MB':Math.max(1,Math.round(n/1e3))+' KB';
 async function pick(kind){const r=await local('pick',{kind});if(!r||r.cancelled)return null;const b64=await (await fetch(r.blob+'?b64=1')).text();return {name:r.name,size:r.size,b64}}
-const PHOTO_KEYS=['m_photo','rp_photo','cp_photo','aq_photo','ad_photo','ab_doc','ub_doc','py_proof'];
+const PHOTO_KEYS=['pm_photo','m_photo','rp_photo','cp_photo','aq_photo','ad_photo','ab_doc','ub_doc','py_proof'];
 const tog0=A.tog;A.tog=function(v,el,dev){if(!PHOTO_KEYS.includes(v))return tog0.call(A,v,el,dev);
  if(dev.f[v]&&APP.img[v]){dev.f[v]=false;delete APP.img[v];return}
  /* asked from inside a sheet (raise a point, close a point, a bill): that sheet comes back, with the photo, after the camera */

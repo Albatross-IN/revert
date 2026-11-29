@@ -1,6 +1,8 @@
 """Visits and points in the desk: the screens' shapes, and one operation per button."""
 from datetime import timedelta
 
+import pytz
+
 from odoo import api, models
 from odoo.exceptions import AccessError, UserError
 
@@ -47,6 +49,19 @@ class RvtDesk(models.AbstractModel):
             "fresh": point.state == "open" and not point.sent_count and not point.legacy_activity_id,
             "by": "s%s" % point.raised_by_id.id if point.raised_by_id else None,
             "pending": False, "legacy": bool(point.legacy_activity_id),
+            "msgs": [self._point_message_row(m, off) for m in point.message_ids],
+        }
+
+    def _point_message_row(self, message, off):
+        moment = message.create_date
+        stamp = pytz.utc.localize(moment).astimezone(self.env["rvt.config"]._zone()) if moment else None
+        local = stamp.date() if stamp else None
+        return {
+            "id": "pm%s" % message.id, "k": message.kind, "text": message.text or "",
+            "by": "s%s" % message.user_id.id if message.user_id else "a%s" % message.partner_id.commercial_partner_id.id,
+            "byName": message.user_id.name or message.partner_id.name or "",
+            "on": off(local), "at": stamp.strftime("%H:%M") if stamp else "", "ts": int(moment.timestamp()) if moment else 0,
+            "secs": message.seconds, "file": bool(message.file),
         }
 
     def _snapshot_extra(self, data, projects, off, today):
@@ -103,7 +118,8 @@ class RvtDesk(models.AbstractModel):
     @api.model
     def _access_needed_by_op(self):
         return dict(super()._access_needed_by_op(), start_visit="mom", finish_visit="mom", add_point="mom", close_point="mom",
-                    confirm_point="mom", reopen_point="mom", solve_point="mom", change_point="mom", send_party="mom")
+                    confirm_point="mom", reopen_point="mom", solve_point="mom", change_point="mom", send_party="mom",
+                    point_say="mom")
 
     def _op_start_visit(self, a):
         return {"id": "v%s" % self.env["rvt.visit"].rvt_start(_num(a.get("project")))}
@@ -135,6 +151,14 @@ class RvtDesk(models.AbstractModel):
         if kind == "client" and point.client_confirmed:
             point.sudo()._rvt_tell_client()
         return {"id": "pt%s" % point.id}
+
+    def _op_point_say(self, a):
+        """A line, a photo or a voice note from the office in the point's conversation."""
+        kind = a.get("kind") or "text"
+        message = self._point(a.get("point")).rvt_say(
+            text=a.get("text"), kind=kind, data=a.get("file") or a.get("photo") or None,
+            mimetype=a.get("mime") or ("image/jpeg" if kind == "photo" else None), seconds=a.get("secs") or 0)
+        return {"id": "pm%s" % message.id}
 
     def _op_close_point(self, a):
         self._point(a.get("point")).action_close(a.get("note"), a.get("photo") or None)

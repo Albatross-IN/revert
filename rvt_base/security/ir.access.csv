@@ -15,3 +15,7 @@ access_rvt_site_preset_line_system,rvt.site.preset.line system,rvt.site.preset.l
 access_rvt_drawing_type_staff,rvt.drawing.type staff,rvt.drawing.type,rvt_base.group_rvt_staff,r,
 access_rvt_drawing_type_owner,rvt.drawing.type owner,rvt.drawing.type,rvt_base.group_rvt_owner,crud,
 access_rvt_drawing_type_system,rvt.drawing.type system,rvt.drawing.type,base.group_system,crud,
+access_rvt_trade_phase_staff,rvt.trade.phase staff,rvt.trade.phase,rvt_base.group_rvt_staff,r,
+access_rvt_trade_phase_portal,rvt.trade.phase portal,rvt.trade.phase,base.group_portal,r,
+access_rvt_trade_phase_owner,rvt.trade.phase owner,rvt.trade.phase,rvt_base.group_rvt_owner,crud,
+access_rvt_trade_phase_system,rvt.trade.phase system,rvt.trade.phase,base.group_system,crud,

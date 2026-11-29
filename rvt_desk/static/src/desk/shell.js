@@ -74,6 +74,24 @@ const A={
  sheet(v,el,dev){const [k,id]=v.split('|');openSheet(dev,k,{id})},
  signin(v,el,dev){dev.signed=true;dev.sheet=null;if(dev.phone)dev.stack=[{s:'today'}];else dev.sec='today';dev._k='';flash(dev,'Welcome, '+me().n)},signout(v,el,dev){dev.signed=false;dev.sheet=null;dev.si={step:'lang'};dev.stack=[{s:dev.id==='staff'?'today':'home'}]},
  asuser(v){UI.user=v},
+ /* the conversation on a point: a line or a photo, and voice notes recorded here */
+ pmsend(v,el,dev){const x=ptOf(v),f=dev.f,L=dev.id==='agency'?UI.lang.agency:'en',text=(f.pm_text||'').trim(),photo=!!f.pm_photo;if(!x)return;
+  if(!text&&!photo)return toast(tr('pm_empty',L),'wait');
+  const ag=dev.id==='agency',by=ag?UI.agency:UI.user,byName=ag?((agOf(UI.agency).people||[])[0]||{n:agN(UI.agency)}).n:(me().full||me().n);
+  OP.pointSay(x,{k:photo?'photo':'text',text,by,byName,url:photo?pickedImg('pm_photo'):''});f.pm_text='';f.pm_photo=false},
+ voicestart(v,el,dev){const x=ptOf(v),L=dev.id==='agency'?UI.lang.agency:'en';if(!x)return;VOICE.start(x.id,()=>render(),code=>toast(tr('pm_'+code,L),'wait'))},
+ voicestop(v,el,dev){const x=ptOf(v);if(!x)return;const ag=dev.id==='agency',by=ag?UI.agency:UI.user,byName=ag?((agOf(UI.agency).people||[])[0]||{n:agN(UI.agency)}).n:(me().full||me().n);
+  VOICE.stop(clip=>{OP.pointSay(x,{k:'voice',text:'',by,byName,secs:clip.secs,url:clip.url,voice:clip});render()})},
+ voicecancel(v,el,dev){VOICE.stop(null)},
+ pmview(v,el,dev){const [pt,id]=v.split('|');openSheet(dev,'pmphoto',{pt,id,back:dev.sheet&&dev.sheet.k!=='pmphoto'?dev.sheet:null})},
+ stagepick(v,el,dev){const f=dev.f;f.c_ph=v;if(f.c_st!=='work'&&f.c_st!=='wait')f.c_st='work'},
+ /* a finished site, and one opened again */
+ sitedone(v,el,dev){openSheet(dev,'sitedone',{id:+v})},
+ dositedone(v,el,dev){const p=pOf(v);OP.complete(p,true);dev.sheet=null;if(dev.phone&&dev.stack.length>1)dev.stack.pop();else dev.pid=null;toast(`${p.name} is completed. It is under Completed on Projects.`)},
+ siteopen(v,el,dev){const p=pOf(v);OP.complete(p,false);toast(`${p.name} is open again.`)},
+ /* phases of a trade's work (Setup > Trades) */
+ addphase(v,el,dev){const k='np_'+v,n=(dev.f[k]||'').trim();if(!n)return toast('Type the phase, e.g. Wiring.','wait');if((PH[v]||[]).some(x=>x.n.toLowerCase()===n.toLowerCase()))return toast('That phase is there already.','wait');OP.addPhase(v,n);dev.f[k]='';toast(`${TX[v].n}: phase “${n}” added.`)},
+ delphase(v,el,dev){const [t,id]=v.split('|'),n=phN(t,id);OP.delPhase(t,id);toast(`${TX[t].n}: phase “${n}” taken off the list. Lines at it keep it.`)},
  /* projects, onboarding */
  proj(v,el,dev){openProj(dev,v,'picture')},
  onb(v,el,dev){obStart(dev,v?+v:null);if(dev.phone)dev.stack.push({s:'onboard'});else dev.sec='onboard'},
@@ -84,7 +102,7 @@ const A={
  obset(v,el,dev){const i=v.indexOf('=');dev.ob[v.slice(0,i)]=v.slice(i+1)},obmulti(v,el,dev){const [k,id]=v.split('='),a=dev.ob[k],i=a.indexOf(id);i<0?a.push(id):a.splice(i,1)},
  obpreset(v,el,dev){obPreset(dev.ob,v)},obtask(v,el,dev){dev.ob.ents.unshift({u:++OBU,n:v,ty:guessType(v),task:v})},obdel(v,el,dev){dev.ob.ents.splice(+v,1)},
  obadd(v,el,dev){const ob=dev.ob,ty=ETX[v]?v:'Other room',n=ob.ents.filter(e=>e.n.replace(/ \d+$/,'')===v).length;ob.ents.splice(Math.max(0,ob.ents.length-(ob.ents.some(e=>e.ty==='Whole site')?1:0)),0,{u:++OBU,n:n?v+' '+(n+1):v,ty})},
- obtrade(v,el,dev){dev.ob.tr[v].on=!dev.ob.tr[v].on},obtick(v,el,dev){const [u,t]=v.split('|'),ob=dev.ob,e=ob.ents.find(x=>x.u==u);ob.ticks[u+'|'+t]=!obTick(ob,e,t)},
+ obtrade(v,el,dev){const o=dev.ob.tr[v]||(dev.ob.tr[v]={on:false,ag:'',by:7,had:false});o.on=!o.on},obtick(v,el,dev){const [u,t]=v.split('|'),ob=dev.ob,e=ob.ents.find(x=>x.u==u);ob.ticks[u+'|'+t]=!obTick(ob,e,t)},
  obdraw(v,el,dev){const d=dev.ob.dr[+v];d.on=!d.on},obdue(v,el,dev){const [i,n]=v.split('|');dev.ob.dr[+i].due=Math.max(0,dev.ob.dr[+i].due+ +n)},
  obflag(v,el,dev){const [i,k]=v.split('|'),d=dev.ob.dr[+i];d[k]=!d[k];if(!d.client)d.appr=false},
  obadddraw(v,el,dev){const ob=dev.ob;if(!ob.nd.trim())return toast('Type the drawing’s name first.','wait');ob.dr.push({code:'AD',n:ob.nd.trim(),t:'',on:true,ds:ob.designers[0]||(DB.staff.find(u=>has(u,'designer'))||{id:''}).id,due:14,client:false,appr:false,custom:true});ob.nd=''},
@@ -93,13 +111,13 @@ const A={
   flash(dev,r.was?'Saved':'Project started','check',!r.was);toast(`${r.p.name}: ${plural(r.nl,'work line')} and ${plural(r.nd,'drawing')} added${r.inv?' · '+plural(r.inv,'invitation')+' '+sent():''}.`)},
  taskent(v,el,dev){const [pid,n]=v.split('|'),p=pOf(pid);p.ents.push({id:'e'+p.id+'_t'+p.ents.length,n,ty:guessType(n)});p.tasks=p.tasks.filter(t=>t.n!==n);toast(`“${n}” is now a room of ${p.name}. Tick its trades in Project configuration.`)},
  /* work grid */
- cell(v,el,dev){const [pid,lid]=v.split('|'),l=pOf(pid).lines.find(x=>x.id===lid);dev.backRoom=!!(dev.sheet&&dev.sheet.k==='room');Object.assign(dev.f,{c_st:l.st,c_cause:l.cause||'',c_ref:l.ref||'',c_note:l.note||'',c_new:'',c_ag:l.ag||''});openSheet(dev,'cell',{pid:+pid,lid})},
+ cell(v,el,dev){const [pid,lid]=v.split('|'),l=pOf(pid).lines.find(x=>x.id===lid);dev.backRoom=!!(dev.sheet&&dev.sheet.k==='room');Object.assign(dev.f,{c_st:l.st,c_cause:l.cause||'',c_ref:l.ref||'',c_note:l.note||'',c_new:'',c_ag:l.ag||'',c_ph:l.ph?String(l.ph):''});openSheet(dev,'cell',{pid:+pid,lid})},
  savecell(v,el,dev){const [pid,lid]=v.split('|'),p=pOf(pid),l=p.lines.find(x=>x.id===lid),f=dev.f;let ref=f.c_ref;
   if(f.c_st==='wait'){if(!f.c_cause)return toast('“Waiting” always names its cause. Pick one.','wait');
    if(f.c_cause==='client'&&f.c_new&&f.c_new.trim())ref=OP.addPoint({pid:p.id,kind:'client',party:'client',text:f.c_new.trim(),e:l.e,due:3}).id;
    if((f.c_cause==='drawing'||f.c_cause==='trade')&&!ref)return toast(f.c_cause==='drawing'?'Choose the drawing it waits for.':'Choose the trade it waits for.','wait');
    if((f.c_cause==='material'||f.c_cause==='other')&&!(f.c_note||'').trim())return toast('Add a short note: what is it waiting for?','wait')}
-  l.ag=f.c_ag||null;OP.setLine(p,l,f.c_st,{cause:f.c_cause,ref,note:f.c_note});dev.sheet=dev.backRoom?{k:'room',pid:p.id,eid:l.e}:null;dev.backRoom=false;toast(`${entN(p,l.e)} · ${TX[l.t].n}: ${LS[l.st][0]}${l.st==='wait'?' for '+waitText(p,l):''}`)},
+  l.ag=f.c_ag||null;const ph=(PH[l.t]||[]).length?(f.c_st==='work'||f.c_st==='wait'?(f.c_ph||null):f.c_st==='ns'?null:undefined):undefined;OP.setLine(p,l,f.c_st,{cause:f.c_cause,ref,note:f.c_note,ph});dev.sheet=dev.backRoom?{k:'room',pid:p.id,eid:l.e}:null;dev.backRoom=false;toast(`${entN(p,l.e)} · ${TX[l.t].n}: ${LS[l.st][0]}${l.ph&&(l.st==='work'||l.st==='wait')?' at '+phN(l.t,l.ph):''}${l.st==='wait'?' for '+waitText(p,l):''}`)},
  markdone(v,el,dev){const [pid,lid]=v.split('|'),p=pOf(pid),l=p.lines.find(x=>x.id===lid);OP.setLine(p,l,'done');dev.sheet=null;flash(dev,'Done');toast(`${entN(p,l.e)} · ${TX[l.t].n} marked done.`)},
  assign(v,el,dev){const [pid,t]=v.split('|'),pl=planOf(pOf(pid),t);dev.f.a_ag=pl.ag||'';dev.f.a_by=7;dev.f.a_by_c=false;openSheet(dev,'assign',{pid:+pid,t})},
  saveassign(v,el,dev){const [pid,t]=v.split('|'),p=pOf(pid),by=dueOf(dev.f,'a_by');if(!dev.f.a_ag&&isNaN(by))return toast(DMYHINT,'wait');OP.assign(p,t,dev.f.a_ag,by);dev.sheet=null;toast(dev.f.a_ag?`${TX[t].n}: ${agN(dev.f.a_ag)}. Its ${plural(p.lines.filter(l=>l.t===t).length,'work line')} now carry this agency.`:`${TX[t].n} stays undecided until ${fd(by)}.`)},
@@ -157,12 +175,14 @@ const A={
  copylink(v){toast('Secure link copied: revert.co.in/c/'+pOf(v).name.toLowerCase().replace(/\W+/g,'-')+'-7f3k')},
  /* setup */
  setting(v){DB.set[v]=!DB.set[v];toast({approval:DB.set.approval?'Releases need the principal’s approval.':'Designers now release directly.',clientConfirm:DB.set.clientConfirm?'Client points wait for the office to confirm.':'Client points now show to the client at once.',sending:DB.set.sending?'WhatsApp sending is on.':'Sending is off. Messages are logged as “held”.'}[v])},
- limit(v){const [k,n]=v.split('|');DB.set.lim[k]=Math.max(1,DB.set.lim[k]+ +n)},
+ limit(v){const [k,n]=v.split('|');DB.set.lim[k]=k==='remind'?Math.max(0,Math.min(30,(DB.set.lim[k]||0)+ +n)):Math.max(1,DB.set.lim[k]+ +n)},
  ettoggle(v){const [n,t]=v.split('|'),e=ETX[n],i=e.tr.indexOf(t);i<0?e.tr.push(t):e.tr.splice(i,1)},dtflag(v){const [i,k]=v.split('|');DTYPES[+i][k]=!DTYPES[+i][k]},
  roletog(v){if(!can('setup'))return toast('Only people with Setup change roles.','wait');const [s,r]=v.split('|'),u=stf(s),i=u.roles.indexOf(r),before=[...u.roles];i<0?u.roles.push(r):u.roles.length>1&&u.roles.splice(i,1);
   /* a role given brings its usual access; a role taken away takes what only it brought (the server does the same) */
   if(u.acc){const of=rs=>new Set(rs.flatMap(x=>ACCROLE[x]||[])),keep=of(u.roles),gone=[...of(before.filter(x=>!u.roles.includes(x)))].filter(k=>!keep.has(k)),add=[...of(u.roles.filter(x=>!before.includes(x)))];u.acc=[...new Set([...u.acc,...add])].filter(k=>!gone.includes(k))}},
- doaddtrade(v,el,dev){const f=dev.f,n=(f.nt_n||'').trim();if(!n)return toast('Type the trade’s name.','wait');const t={id:'t'+TRADES.length,n,s:n.slice(0,5),gu:f.nt_gu||n,hi:f.nt_hi||n};TRADES.push(t);TX[t.id]=t;f.nt_n=f.nt_gu=f.nt_hi='';dev.sheet=null;toast(`Trade “${n}” added. It is offered at the next onboarding.`)},
+ doaddtrade(v,el,dev){const f=dev.f,n=(f.nt_n||'').trim();if(!n)return toast('Type the trade’s name.','wait');const t={id:'t'+TRADES.length,n,s:n.slice(0,5),gu:f.nt_gu||n,hi:f.nt_hi||n};TRADES.push(t);TX[t.id]=t;f.nt_n=f.nt_gu=f.nt_hi='';dev.sheet=null;
+  /* added from the project's trades step: it is on for this project at once */
+  if(dev.ob){dev.ob.tr[t.id]={on:true,ag:'',by:7,had:false};toast(`Trade “${n}” added and ticked for this project.`)}else toast(`Trade “${n}” added. It is offered at the next onboarding.`)},
  doaddagency(v,el,dev){const f=dev.f;if(!(f.na_n||'').trim()||!f.na_t)return toast('Give the firm’s name and its trade.','wait');const g={id:'a'+(DB.agencies.length+1),n:f.na_n.trim(),tr:[f.na_t],lang:f.na_l||'gu',people:[{n:f.na_p||'Owner',ph:f.na_ph||'—'}]},back=dev.sheet&&dev.sheet.back;DB.agencies.push(g);f.na_n=f.na_p=f.na_ph='';dev.sheet=back||null;if(back&&back.k==='assign')f.a_ag=g.id;toast(back?'Agency added. Save to give it this trade.':'Agency added.')},
  /* agency and client apps */
  silang(v,el,dev){UI.lang[dev.id]=v;dev.si.step='phone';dev.f.si_ph=dev.id==='agency'?agOf(UI.agency).people[0].ph:pOf(UI.clientPid).client.contacts[0].ph},

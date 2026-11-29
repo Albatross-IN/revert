@@ -50,8 +50,8 @@ msgstr "કલર"
 
 #. module: rvt_base
 #: model:rvt.trade,name:rvt_base.trade_alu
-msgid "Aluminium and glass"
-msgstr "એલ્યુમિનિયમ-કાચ"
+msgid "Aluminium"
+msgstr "એલ્યુમિનિયમ"
 
 #. module: rvt_base
 #: model:rvt.trade,name:rvt_base.trade_fab
@@ -126,8 +126,8 @@ msgstr "કલર"
 
 #. module: rvt_base
 #: model:rvt.trade,short_name:rvt_base.trade_alu
-msgid "Glass"
-msgstr "કાચ"
+msgid "Alu"
+msgstr "એલ્યુ."
 
 #. module: rvt_base
 #: model:rvt.trade,short_name:rvt_base.trade_fab
@@ -154,3 +154,42 @@ msgstr "પડદા"
 msgid "Land"
 msgstr "ગાર્ડન"
 
+#. module: rvt_base
+#: model:rvt.trade,name:rvt_base.trade_glass
+msgid "Glass"
+msgstr "કાચ"
+
+#. module: rvt_base
+#: model:rvt.trade,short_name:rvt_base.trade_glass
+msgid "Glass"
+msgstr "કાચ"
+
+#. module: rvt_base
+#: model:rvt.trade,name:rvt_base.trade_bnet
+msgid "Bird net"
+msgstr "બર્ડ નેટ"
+
+#. module: rvt_base
+#: model:rvt.trade,short_name:rvt_base.trade_bnet
+msgid "Net"
+msgstr "નેટ"
+
+#. module: rvt_base
+#: model:rvt.trade,name:rvt_base.trade_hk
+msgid "Housekeeping"
+msgstr "હાઉસકીપિંગ"
+
+#. module: rvt_base
+#: model:rvt.trade,short_name:rvt_base.trade_hk
+msgid "HK"
+msgstr "સફાઈ"
+
+#. module: rvt_base
+#: model:rvt.trade,name:rvt_base.trade_pest
+msgid "Pest control"
+msgstr "પેસ્ટ કંટ્રોલ"
+
+#. module: rvt_base
+#: model:rvt.trade,short_name:rvt_base.trade_pest
+msgid "Pest"
+msgstr "પેસ્ટ"

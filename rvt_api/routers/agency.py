@@ -1,5 +1,5 @@
 """The agency app: its points, the drawings released to it, its lines on each site. It reads, and it
-does three things: opens a drawing, asks a question on it, and marks its own point done with a photo."""
+opens a drawing, asks a question on it, marks its own point done with a photo, and writes on its point."""
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header
@@ -16,6 +16,15 @@ class Ask(BaseModel):
     text: str
     media_id: int | None = None
     photo: str | None = None
+
+
+class Say(BaseModel):
+    text: str = ""
+    kind: str = "text"
+    media_id: int | None = None
+    file: str | None = None
+    mime: str = ""
+    secs: int = 0
 
 
 class Done(BaseModel):
@@ -66,3 +75,14 @@ def point_done(point_id: int, data: Done, who: Annotated[Caller, Depends(agency)
         raise not_found()
     photo = who.env["rvt.api.media"]._take(who.user, data.media_id) if data.media_id else data.photo
     return {"ok": point.rvt_agency_done(data.note, photo, who.partner)}
+
+
+@router.post("/points/{point_id}/say", summary="A line, a photo or a voice note in the conversation on its own point")
+def point_say(point_id: int, data: Say, who: Annotated[Caller, Depends(agency)]):
+    point = who.env["rvt.point"].browse(point_id).exists()
+    if not point:
+        raise not_found()
+    file = who.env["rvt.api.media"]._take(who.user, data.media_id) if data.media_id else data.file
+    message = point.rvt_say(text=data.text, kind=data.kind, data=file or None, mimetype=data.mime or None,
+                            seconds=data.secs, person=who.partner)
+    return {"id": "pm%s" % message.id}

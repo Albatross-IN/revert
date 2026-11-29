@@ -42,6 +42,10 @@ class ProjectTask(models.Model):
     rvt_wait_cause = fields.Selection(WAIT_CAUSES, string="Waiting for", copy=False, tracking=True)
     rvt_wait_trade_id = fields.Many2one("rvt.trade", string="Waiting for trade", ondelete="restrict", copy=False)
     rvt_wait_note = fields.Char(string="Waiting note", copy=False)
+    rvt_phase_id = fields.Many2one(
+        "rvt.trade.phase", string="Phase", ondelete="set null", copy=False, tracking=True,
+        help="The stage of the trade's work this line is at; the ones before it are behind it.")
+    rvt_phase_since = fields.Date(string="At this phase since", copy=False)
     rvt_wait_since = fields.Date(string="Waiting since", copy=False)
     rvt_expected_finish = fields.Date(string="Expected finish", copy=False, tracking=True)
     rvt_started_on = fields.Date(string="Started on", copy=False)
@@ -211,7 +215,7 @@ class ProjectTask(models.Model):
             out["rvt_started_on"] = False
         return out
 
-    def rvt_set_state(self, state, cause=None, wait_trade_id=None, note=None, expected_finish=None, **extra):
+    def rvt_set_state(self, state, cause=None, wait_trade_id=None, note=None, expected_finish=None, phase_id=None, **extra):
         """One tap on a grid cell. ``extra`` carries the links later phases add
         (the drawing or the point the line waits for)."""
         self.ensure_one()
@@ -229,6 +233,17 @@ class ProjectTask(models.Model):
             vals.update(self._rvt_wait_links(cause, extra))
         if expected_finish is not None:
             vals["rvt_expected_finish"] = expected_finish or False
+        if state == "not_started":
+            # not started: no stage of it either
+            phase_id = False
+        if phase_id is not None:
+            phase = self.env["rvt.trade.phase"].sudo().browse(int(phase_id or 0)).exists()
+            if phase and phase.trade_id != self.rvt_trade_id:
+                raise UserError(self.env._("That phase belongs to another trade."))
+            vals["rvt_phase_id"] = phase.id or False
+            if phase != self.rvt_phase_id:
+                # the stage started today; the ones before it are done
+                vals["rvt_phase_since"] = self.env["rvt.config"].today() if phase else False
         self.write(vals)
         return self.rvt_cell()
 
@@ -249,6 +264,7 @@ class ProjectTask(models.Model):
             "cause": self.rvt_wait_cause or False,
             "wait_trade_id": self.rvt_wait_trade_id.id or False,
             "note": self.rvt_wait_note or "",
+            "phase_id": self.rvt_phase_id.id or False,
             "since": fields.Date.to_string(self.rvt_wait_since) if self.rvt_wait_since else False,
             "expected_finish": fields.Date.to_string(self.rvt_expected_finish) if self.rvt_expected_finish else False,
             "started_on": fields.Date.to_string(self.rvt_started_on) if self.rvt_started_on else False,

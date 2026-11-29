@@ -58,11 +58,19 @@
         <field name="sequence">80</field>
     </record>
     <record id="trade_alu" model="rvt.trade">
-        <field name="name">Aluminium and glass</field>
-        <field name="short_name">Glass</field>
+        <field name="name">Aluminium</field>
+        <field name="short_name">Alu</field>
         <field name="code">alu</field>
-        <field name="covers">Windows, glass partitions, mirrors, shower enclosures</field>
+        <field name="covers">Aluminium windows, sliding doors, section work</field>
         <field name="sequence">90</field>
+    </record>
+    <!-- 30 Nov 2026, owner's request: aluminium and glass are two trades; bird net, housekeeping and pest control added -->
+    <record id="trade_glass" model="rvt.trade">
+        <field name="name">Glass</field>
+        <field name="short_name">Glass</field>
+        <field name="code">glass</field>
+        <field name="covers">Glass partitions, mirrors, shower enclosures, glass railings</field>
+        <field name="sequence">95</field>
     </record>
     <record id="trade_fab" model="rvt.trade">
         <field name="name">Fabrication</field>
@@ -105,5 +113,26 @@
         <field name="code">land</field>
         <field name="covers">Garden, planters, outdoor work</field>
         <field name="sequence">150</field>
+    </record>
+    <record id="trade_bnet" model="rvt.trade">
+        <field name="name">Bird net</field>
+        <field name="short_name">Net</field>
+        <field name="code">bnet</field>
+        <field name="covers">Bird nets on balconies, ducts and windows</field>
+        <field name="sequence">170</field>
+    </record>
+    <record id="trade_hk" model="rvt.trade">
+        <field name="name">Housekeeping</field>
+        <field name="short_name">HK</field>
+        <field name="code">hk</field>
+        <field name="covers">Cleaning of the site before handover</field>
+        <field name="sequence">180</field>
+    </record>
+    <record id="trade_pest" model="rvt.trade">
+        <field name="name">Pest control</field>
+        <field name="short_name">Pest</field>
+        <field name="code">pest</field>
+        <field name="covers">Termite and pest treatment</field>
+        <field name="sequence">190</field>
     </record>
 </odoo>
