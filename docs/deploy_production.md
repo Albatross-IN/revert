@@ -91,3 +91,16 @@ The scripts are in `tools/deploy/`. Everything runs as root on the server unless
 * `odoo-bin db load` as `erp` skips `CREATE EXTENSION vector` without failing (see step 4).
 * Playwright's API requests ignore Chrome's `--host-resolver-rules`, which is why the QA base URL is
   `127.0.0.1:8090` and the QA site fixes the Host header.
+
+## App download by QR code (2026-11-30)
+
+* The production app is served, with no page and no login, at **https://erp.revert.co.in/download/Revert.apk**
+  (file `/var/www/revert_download/Revert.apk`, rule `/etc/nginx/snippets/revert_download.conf` = the copy in
+  `tools/ops/app_downloads/`, included once in the 443 server of `erp.revert.co.in` before `erp-odoo.conf`).
+  `/download/` and any other name answer 404.
+* The address never changes, so printed codes stay valid. **New version:** build with
+  `--dart-define=API_BASE=https://erp.revert.co.in`, copy it over `/var/www/revert_download/Revert.apk` (mode 644),
+  check the download's sha256 against the build, then rebuild the sheet with the new version number:
+  `/opt/odoo20/odoo20-venv/bin/python tools/ops/app_downloads/qr_sheet.py <out dir> <version>`
+  (A4 PDF to print, PNG card for WhatsApp).
+
