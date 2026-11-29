@@ -723,7 +723,7 @@ SHEETS.ptchange=(dev,s)=>{const x=ptOf(s.id);if(!x)return {title:'Point',body:em
 /* A calendar: tap a day, or type it as day month year. It serves the date a point is due by (mode f: a date of the form)
    and the day the visits are looked up by (mode ui: it then marks the days with a visit, and the days points fall due). */
 const calMonth=o=>{const a=dt(o),t=dt(0);return (a.getUTCFullYear()-t.getUTCFullYear())*12+a.getUTCMonth()-t.getUTCMonth()};
-const calVal=(dev,s)=>{if(s.mode==='f'){if(dev.f[s.key+'_c'])return parseDMY(dev.f[s.key+'_t']);const v=dev.f[s.key];return v==null||v===''||isNaN(+v)?null:+v}const v=dev[s.key];return v==null||v===''?null:+v};
+const calVal=(dev,s)=>{if(s.mode==='ob'){const v=String(s.key).split('.').reduce((o,k)=>o==null?o:o[k],dev.ob);return v==null||v===''||isNaN(+v)?null:+v}if(s.mode==='f'){if(dev.f[s.key+'_c'])return parseDMY(dev.f[s.key+'_t']);const v=dev.f[s.key];return v==null||v===''||isNaN(+v)?null:+v}const v=dev[s.key];return v==null||v===''?null:+v};
 function calMarks(pid){const pids=pid?[pid]:myPids(),m={};DB.visits.forEach(v=>{if(pids.includes(v.pid))m[v.date]=(m[v.date]||0)|1});DB.points.forEach(x=>{if(x.st==='open'&&x.due!=null&&pids.includes(x.pid))m[x.due]=(m[x.due]||0)|2});return m}
 SHEETS.cal=(dev,s)=>{const typed=dev.f.cal_t||'',to=parseDMY(typed);if(to!=null&&s.seen!==typed){s.seen=typed;s.mo=calMonth(to)}
  const t0=dt(0),first=new Date(Date.UTC(t0.getUTCFullYear(),t0.getUTCMonth()+(s.mo||0),1)),y=first.getUTCFullYear(),m=first.getUTCMonth(),n=new Date(Date.UTC(y,m+1,0)).getUTCDate(),sel=calVal(dev,s),ui=s.mode==='ui',marks=ui?calMarks(s.pid):{};
@@ -819,7 +819,7 @@ function obWizard(dev){const ob=dev.ob,s=ob.step,edit=!!ob.pid&&pOf(ob.pid).onb;
    <div class="note">${ic('info')}A “Whole site” entity carries work that belongs to no single room: main board, main lines, final cleaning. No measurements in this release.</div>`}
  if(s===4){const on=obTrades(ob),off=TRADES.filter(t=>!ob.tr[t.id]||!ob.tr[t.id].on);
   body=`<div class="lbl">Trades on this project · ${on.length}</div><div class="trlist">${on.map(t=>{const x=ob.tr[t],ags=DB.agencies.filter(a=>a.tr.includes(t));return `<div class="trrow"><button type="button" class="chip tg" data-a="obtrade" data-v="${t}" aria-pressed="true">${ic('check')}${esc(TX[t].n)}</button>${msel('tr.'+t+'.ag',x.ag,ags.map(a=>[a.id,agLbl(a)]),'Undecided')}
-    ${x.ag?`<span class="t2">${esc(agOf(x.ag).people.map(p=>p.n).join(', '))}</span>`:`<span class="t2 c-wait">decide by</span>${msel('tr.'+t+'.by',x.by,[[3,fd(3)],[7,fd(7)],[14,fd(14)],[21,fd(21)]])}`}</div>`}).join('')}</div>
+    ${x.ag?`<span class="t2">${esc(agOf(x.ag).people.map(p=>p.n).join(', '))}</span>`:`<span class="t2 c-wait">decide by</span><button type="button" class="chip calc" data-a="cal" data-v="ob|tr.${t}.by" aria-pressed="true" aria-label="Choose the date to decide the ${esc(TX[t].n)} agency">${ic('cal')}${esc(fd(x.by==null?7:+x.by))}</button>`}</div>`}).join('')}</div>
    <div class="chips mt">${off.map(t=>`<button type="button" class="chip" data-a="obtrade" data-v="${t.id}">${ic('plus')}${esc(t.n)}</button>`).join('')}${can('setup')?`<button type="button" class="chip gold" data-a="sheet" data-v="addtrade">${ic('plus')}New trade</button>`:''}</div>
    <div class="lbl mt">Which trade works in which room · pre-ticked from each room type · untick what does not apply</div>
    <div class="gw"><table class="gr tks"><thead><tr><th></th>${on.map(t=>`<th><div class="gh">${esc(TX[t].s)}</div></th>`).join('')}</tr></thead><tbody>${ob.ents.map(e=>`<tr><th><div class="ge">${esc(e.n)}</div></th>${on.map(t=>`<td><button type="button" class="tk" data-a="obtick" data-v="${e.u}|${t}" aria-pressed="${obTick(ob,e,t)}" aria-label="${esc(e.n+' '+TX[t].n)}">${ic('check')}</button></td>`).join('')}</tr>`).join('')}</tbody></table></div>
@@ -1175,7 +1175,7 @@ const A={
     It opens on the month of the date already chosen; the sheet it was opened from comes back. */
  cal(v,el,dev){const [mode,key,pid]=v.split('|'),s={mode,key,pid:+pid||0,mo:0,back:dev.sheet&&dev.sheet.k!=='cal'?dev.sheet:null},now=calVal(dev,s);dev.f.cal_t='';if(now!=null)s.mo=calMonth(now);openSheet(dev,'cal',s);if(!dev.phone)UI.focus=dev.id+'_cal_t'},
  calmo(v,el,dev){const s=dev.sheet;if(s&&s.k==='cal'){s.mo=(s.mo||0)+(+v);s.seen=dev.f.cal_t||''}},
- calset(v,el,dev){const s=dev.sheet;if(!s||s.k!=='cal'||isNaN(+v))return;if(s.mode==='f'){dev.f[s.key+'_c']=true;dev.f[s.key+'_t']=fdmy(+v)}else dev[s.key]=String(+v);dev.f.cal_t='';dev.sheet=s.back||null},
+ calset(v,el,dev){const s=dev.sheet;if(!s||s.k!=='cal'||isNaN(+v))return;if(s.mode==='ob'){if(+v<0)return toast('Choose today or a later day.','wait');if(dev.ob)setPath(dev.ob,s.key,+v);dev.f.cal_t='';dev.sheet=s.back||null;return}if(s.mode==='f'){dev.f[s.key+'_c']=true;dev.f[s.key+'_t']=fdmy(+v)}else dev[s.key]=String(+v);dev.f.cal_t='';dev.sheet=s.back||null},
  calclear(v,el,dev){const s=dev.sheet;if(!s||s.k!=='cal')return;dev[s.key]='';dev.f.cal_t='';dev.sheet=s.back||null},
  /* the searchable choice: who a point is for, which room; the sheet it was opened from comes back */
  pick(v,el,dev){const [src,key,pid,vendor]=v.split('|'),back=dev.sheet&&dev.sheet.k!=='pick'?dev.sheet:null;dev.f.pk_q='';openSheet(dev,'pick',{src,key,pid:+pid,vendor:vendor||'',back})},

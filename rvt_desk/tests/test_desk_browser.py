@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from odoo.tests import HttpCase, new_test_user, tagged
 
 TOUR = """
@@ -142,6 +144,11 @@ CONFIGURE_TOUR = """
         click(q('[data-a="obgo"][data-v="3"]')); await sleep(100);
         click(q('[data-a="obpreset"][data-v="2 BHK"]')); await sleep(100);
         click(q('[data-a="obgo"][data-v="4"]')); await sleep(100);
+        // "decide by" is any day, from the calendar: ten days from today
+        click(q('.obb [data-a="cal"][data-v^="ob|tr."]')); await sleep(250);
+        for (let i = 0; i < 2 && !q('.calw [data-a="calset"][data-v="10"]'); i++) { click(q('.calw [data-a="calmo"][data-v="1"]')); await sleep(200); }
+        click(q('.calw [data-a="calset"][data-v="10"]')); await sleep(250);
+        if (q('.calw')) throw new Error('the calendar did not close on the chosen day');
         click(q('[data-a="obgo"][data-v="5"]')); await sleep(150);
         click(q('[data-a="obgo"][data-v="6"]')); await sleep(100);
         if ([...document.querySelectorAll('[data-a="obinv"]')].some(e => e.dataset.v === 'client')) throw new Error('a client nobody gave is offered an invitation');
@@ -222,6 +229,8 @@ class TestDeskBrowser(HttpCase):
         codes = project.rvt_drawing_ids.mapped("code")
         self.assertEqual(len(codes), len(set(codes)), "saving the client again adds no drawing twice")
         self.assertEqual(project.task_ids.filtered(lambda t: t.name == "Hand-made task").project_id, project, "nothing is removed")
+        today = self.env["rvt.config"].today()
+        self.assertIn(today + timedelta(days=10), project.rvt_trade_plan_ids.mapped("decide_by"), "the day chosen in the calendar")
 
     def test_onboarding_tour(self):
         """A coordinator opens the desk, onboards a 2 BHK from the preset and changes a cell."""
