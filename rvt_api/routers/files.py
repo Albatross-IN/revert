@@ -40,11 +40,19 @@ def revision_pdf(revision_id: int, who: Annotated[Caller, Depends(caller)], open
 
 
 @router.get("/files/point/{point_id}/photo", summary="A point's photo, or its closing photo")
-def point_photo(point_id: int, who: Annotated[Caller, Depends(caller)], close: int = 0, size: str = ""):
+def point_photo(point_id: int, who: Annotated[Caller, Depends(caller)], close: int = 0, size: str = "", poster: int = 0):
     point = _readable(who, "rvt.point", point_id).sudo()
+    if poster:
+        frame = point.close_photo_poster if close else point.photo_poster
+        if not frame:
+            raise not_found("No poster.")
+        return Response(content=frame.content, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
     value = point.close_photo if close else point.photo
     if not value:
         raise not_found("No photo.")
+    video = point.close_photo_video if close else point.photo_video
+    if video:
+        return Response(content=value.content, media_type=video, headers={"Cache-Control": "private, max-age=86400"})
     # size=thumb for a list, size=view for a screen; without it, the photo as it was taken
     content = sized(value.content, size)
     return Response(content=content, media_type=guess_mimetype(content, default="image/jpeg"),
@@ -52,11 +60,15 @@ def point_photo(point_id: int, who: Annotated[Caller, Depends(caller)], close: i
 
 
 @router.get("/files/pmsg/{message_id}", summary="The photo or the voice note of a message on a point")
-def point_message_file(message_id: int, who: Annotated[Caller, Depends(caller)], size: str = ""):
+def point_message_file(message_id: int, who: Annotated[Caller, Depends(caller)], size: str = "", poster: int = 0):
     message = who.env["rvt.point.message"].sudo().browse(message_id).exists()
     if not message:
         raise not_found()
     _readable(who, "rvt.point", message.point_id.id)
+    if poster:
+        if not message.poster:
+            raise not_found("No poster.")
+        return Response(content=message.poster.content, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
     if not message.file:
         raise not_found("No file.")
     content = message.file.content
@@ -67,10 +79,14 @@ def point_message_file(message_id: int, who: Annotated[Caller, Depends(caller)],
 
 
 @router.get("/files/question/{question_id}/photo", summary="The photo sent with a question")
-def question_photo(question_id: int, who: Annotated[Caller, Depends(caller)], size: str = ""):
+def question_photo(question_id: int, who: Annotated[Caller, Depends(caller)], size: str = "", poster: int = 0):
     question = _readable(who, "rvt.drawing.question", question_id).sudo()
+    if poster and question.photo_poster:
+        return Response(content=question.photo_poster.content, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
     if not question.photo:
         raise not_found("No photo.")
+    if question.photo_video:
+        return Response(content=question.photo.content, media_type=question.photo_video, headers={"Cache-Control": "private, max-age=86400"})
     content = sized(question.photo.content, size)
     return Response(content=content, media_type=guess_mimetype(content, default="image/jpeg"),
                     headers={"Cache-Control": "private, max-age=3600"})

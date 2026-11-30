@@ -47,7 +47,8 @@ class RvtPoint(models.Model):
     def _rvt_tell_about_message(self, message):
         super()._rvt_tell_about_message(message)
         point = self.sudo()
-        what = message.text or {"photo": self.env._("a photo"), "voice": self.env._("a voice note")}.get(message.kind, "")
+        what = message.text or {"photo": self.env._("a photo"), "voice": self.env._("a voice note"),
+                                "video": self.env._("a video")}.get(message.kind, "")
         if message.user_id and point.for_kind == "agency" and point.partner_id:
             people = point._rvt_agency_people()
             if people:

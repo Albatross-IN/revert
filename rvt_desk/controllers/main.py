@@ -28,6 +28,16 @@ def _folder():
     return os.path.join(get_module_path("rvt_desk"), "static", "src", "desk")
 
 
+def _video(record, field, mimetype):
+    """A video (or a voice note) streamed with ranges, so the player can start and seek before the
+    whole file has arrived. ``record`` is already checked and read as superuser."""
+    stream = request.env["ir.binary"]._get_stream_from(record, field, default_mimetype=mimetype)
+    stream.mimetype = mimetype
+    response = stream.get_response(as_attachment=False, immutable=False, content_security_policy=None)
+    response.headers["Cache-Control"] = "private, max-age=86400"
+    return response
+
+
 def _is_staff(user):
     return user.has_group("rvt_base.group_rvt_staff") or user.has_group("base.group_system")
 
@@ -119,7 +129,7 @@ class RvtDeskController(http.Controller):
         ])
 
     @http.route(DESK_URL + "/question/<int:question_id>/photo", type="http", auth="user")
-    def desk_question_photo(self, question_id, size=None, **kw):
+    def desk_question_photo(self, question_id, size=None, poster=None, **kw):
         """The photo an agency sent with its question on a drawing."""
         if not _is_staff(request.env.user):
             return request.not_found()
@@ -130,6 +140,10 @@ class RvtDeskController(http.Controller):
             return request.not_found()
         if not question or not question.photo:
             return request.not_found()
+        if question.sudo().photo_video and poster and question.sudo().photo_poster:
+            return request.make_response(question.sudo().photo_poster.content, headers=[("Content-Type", "image/jpeg"), ("Cache-Control", "private, max-age=86400")])
+        if question.sudo().photo_video:
+            return _video(question.sudo(), "photo", question.sudo().photo_video)
         content = sized(question.photo.content, size)
         return request.make_response(content, headers=[
             ("Content-Type", guess_mimetype(content, default="image/jpeg")),
@@ -137,7 +151,7 @@ class RvtDeskController(http.Controller):
         ])
 
     @http.route(DESK_URL + "/point/<int:point_id>/photo", type="http", auth="user")
-    def desk_point_photo(self, point_id, close=None, size=None, **kw):
+    def desk_point_photo(self, point_id, close=None, size=None, poster=None, **kw):
         if not _is_staff(request.env.user):
             return request.not_found()
         point = request.env["rvt.point"].browse(point_id).exists()
@@ -148,6 +162,14 @@ class RvtDeskController(http.Controller):
         value = point.close_photo if close else point.photo
         if not point or not value:
             return request.not_found()
+        video = point.sudo().close_photo_video if close else point.sudo().photo_video
+        if video and poster:
+            frame = point.sudo().close_photo_poster if close else point.sudo().photo_poster
+            if not frame:
+                return request.not_found()
+            return request.make_response(frame.content, headers=[("Content-Type", "image/jpeg"), ("Cache-Control", "private, max-age=86400")])
+        if video:
+            return _video(point.sudo(), "close_photo" if close else "photo", video)
         content = sized(value.content, size)
         return request.make_response(content, headers=[
             ("Content-Type", guess_mimetype(content, default="image/jpeg")),
@@ -156,7 +178,7 @@ class RvtDeskController(http.Controller):
 
 
     @http.route(DESK_URL + "/pmsg/<int:message_id>/file", type="http", auth="user")
-    def desk_point_message_file(self, message_id, size=None, **kw):
+    def desk_point_message_file(self, message_id, size=None, poster=None, **kw):
         """The photo or the voice note of a message on a point, read with the person's own rights."""
         if not _is_staff(request.env.user):
             return request.not_found()
@@ -169,6 +191,12 @@ class RvtDeskController(http.Controller):
         message = message.sudo()
         if not message or not message.file:
             return request.not_found()
+        if poster:
+            if not message.poster:
+                return request.not_found()
+            return request.make_response(message.poster.content, headers=[("Content-Type", "image/jpeg"), ("Cache-Control", "private, max-age=86400")])
+        if message.kind in ("video", "voice"):
+            return _video(message, "file", message.mimetype or "video/mp4")
         content = message.file.content
         if message.kind == "photo":
             content = sized(content, size)

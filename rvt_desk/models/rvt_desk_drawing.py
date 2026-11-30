@@ -66,7 +66,7 @@ class RvtDesk(models.AbstractModel):
             "id": "q%s" % q.id,
             "by": "client" if q.partner_id in client_partners else "a%s" % q.partner_id.id,
             "byName": q.asked_by_name or q.partner_id.name, "via": q.via, "text": q.text,
-            "photo": bool(q.photo), "on": off(local(q.asked_on)), "at": self._clock(q.asked_on), "ts": stamp(q.asked_on),
+            "photo": bool(q.photo), "vid": bool(q.photo_video), "vs": q.photo_seconds, "vp": bool(q.photo_poster), "on": off(local(q.asked_on)), "at": self._clock(q.asked_on), "ts": stamp(q.asked_on),
             "ans": q.answer or None, "ansBy": "s%s" % q.answered_by_id.id if q.answered_by_id else None,
             "ansOn": off(local(q.answered_on)), "ansAt": self._clock(q.answered_on), "ansTs": stamp(q.answered_on),
         }

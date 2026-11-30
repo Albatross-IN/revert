@@ -28,7 +28,7 @@ const inr=n=>'₹'+Math.round(n||0).toLocaleString('en-IN');
 const plural=(n,w,pl)=>n+' '+(n===1?w:(pl||w+'s'));
 let NOW='10:42 am';
 
-const IC={home:'<path d="m3 11 9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',folder:'<path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
+const IC={vcam:'<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h9A1.5 1.5 0 0 1 15 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 3 16.5z"/><path d="m15 10.5 5.2-3a.5.5 0 0 1 .8.4v8.2a.5.5 0 0 1-.8.4l-5.2-3z"/>',home:'<path d="m3 11 9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',folder:'<path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
  dwg:'<path d="M3 21 14 3l3 5-8 13z"/><path d="M9 21h12M7 14h6"/>',mom:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2h6v4H9zM9 11h6M9 15h4"/>',
  bill:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',review:'<path d="M4 20V4M4 20h16"/><path d="M8 16v-4M12 16V8M16 16v-6"/>',setup:'<path d="M4 6h10M18 6h2M4 12h3M11 12h9M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
  check:'<path d="m5 12 5 5 9-10"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>',plus:'<path d="M12 5v14M5 12h14"/>',chev:'<path d="m9 6 6 6-6 6"/>',back:'<path d="m15 6-6 6 6 6"/>',down:'<path d="m6 9 6 6 6-6"/>',
@@ -70,7 +70,12 @@ const ACCK=[['allprojects','Every project'],['projects','Set up projects'],['gri
 const ACCROLE={owner:ACCK.map(x=>x[0]),principal:['allprojects','projects','grid','drawings','approve','mom','agencies','bills','money','setup'],designer:['grid','drawings','mom'],coordinator:['grid','drawings','mom','agencies']};
 const accOf=u=>u&&u.acc?u.acc:[...new Set(((u&&u.roles)||[]).flatMap(r=>ACCROLE[r]||[]))];
 const can=k=>accOf(me()).includes(k);
-const canSec=s=>s==='bills'?can('bills')||can('money'):s==='setup'?can('setup')||can('agencies'):true;
+const canStorage=()=>{const u=me();return !!(u&&(has(u,'owner')||has(u,'principal')))||!!DB.admin};
+const canSec=s=>s==='bills'?can('bills')||can('money'):s==='setup'?can('setup')||can('agencies'):s==='storage'?canStorage():true;
+/* Storage (30 Nov 2026): what each site's files take. Kept apart from DB, which a refresh replaces; the desk fills it from the server */
+const STORE={sum:null,files:{}};let STORE_LOAD=null;
+const STK=[['photo','Photos'],['video','Videos'],['voice','Voice notes'],['drawing','Drawings'],['bill','Bills'],['file','Other files']];
+const mb=n=>n>=1048576?(n/1048576).toFixed(n>=104857600?0:1)+' MB':Math.max(1,Math.round((n||0)/1024))+' KB';
 const planOf=(p,t)=>p.plan.find(x=>x.t===t);
 const lineAg=(p,l)=>l.ag||(planOf(p,l.t)||{}).ag||null;
 const entN=(p,id)=>(p.ents.find(e=>e.id===id)||{n:''}).n;
@@ -82,6 +87,9 @@ const ptOf=id=>DB.points.find(x=>x.id===id);
 let phOf=(kind,x,after)=>`<span class="ph ${after?'aft':''}"></span>`;
 /* the photo just taken for a field, as an address the page can show; the desk and the app give the real one */
 let pickedImg=k=>'';
+/* the file chosen for a button, as it shows on the button; the desk and the app draw a video their own way */
+let pickedTag=k=>`<img alt="" src="${pickedImg(k)}">`;
+let pickedVid=k=>false;
 let ptPhoto=(x,after)=>`<span class="ph full ${after?'aft':''}"></span>`;
 /* questions on drawings nobody has answered yet, on the projects I see */
 const openQs=()=>{const ps=myProjects().map(p=>p.id);return DB.drawings.filter(d=>ps.includes(d.pid)).reduce((n,d)=>n+d.q.filter(q=>!q.ans).length,0)};
@@ -220,12 +228,15 @@ function pushStaff(text,who){if(UI.devs.staff.signed&&(who.includes(UI.user)||is
 /* ---------- operations (each one maps to a model method in the plan) ---------- */
 const OP={
  /* the conversation on a point: a line, a photo or a voice note */
- pointSay(x,m){x.msgs=x.msgs||[];const o=Object.assign({id:'pm'+Date.now(),on:0,at:NOW,ts:Math.floor(Date.now()/1000),text:'',secs:0,file:m.k!=='text'},m);x.msgs.push(o);return o},
+ pointSay(x,m){x.msgs=x.msgs||[];const o=Object.assign({id:'pm'+Date.now(),on:0,at:NOW,ts:Math.floor(Date.now()/1000),text:'',secs:0,file:m.k!=='text',pending:true},m);x.msgs.push(o);return o},
  /* a stage of a trade's work, offered on every line of the trade */
  addPhase(t,n){const ph={id:'ph'+Date.now().toString(36),n};(PH[t]=PH[t]||[]).push(ph);return ph},
  delPhase(t,id){PH[t]=(PH[t]||[]).filter(x=>String(x.id)!==String(id));if(!PH[t].length)delete PH[t]},
  /* a finished site leaves the lists; it can be opened again */
  complete(p,on){p.done=!!on;p.doneOn=on?0:null;p.doneBy=on?UI.user:null},
+ /* files of a completed site removed to save space: the records stay, the files go */
+ storageFree(pid,ids){const fs=STORE.files[pid]||[],gone=fs.filter(x=>ids.includes(x.id)),freed=gone.reduce((n,x)=>n+x.size,0);STORE.files[pid]=fs.filter(x=>!ids.includes(x.id));
+  const row=(STORE.sum&&STORE.sum.projects||[]).find(x=>x.id===pid);if(row){gone.forEach(x=>{row.k[x.k]=Math.max(0,(row.k[x.k]||0)-x.size)});row.total=Math.max(0,row.total-freed);STORE.sum.total=Math.max(0,STORE.sum.total-freed)}return freed},
  setLine(p,l,st,x){x=x||{};const was=l.st;Object.assign(l,{st,cause:st==='wait'?x.cause:null,ref:st==='wait'?x.ref||null:null,note:st==='wait'?x.note||'':'',since:st==='wait'?0:null});
   if(x.ph!==undefined)l.ph=x.ph||null;
   if(st==='work'&&was!=='work')l.startOn=0;if(st==='done')l.doneOn=0;else l.doneOn=null},
@@ -290,14 +301,14 @@ const STR={
  c_wait:{en:'Waiting for you',gu:'તમારી રાહ જોઈ રહ્યું છે',hi:'आपकी प्रतीक्षा में'},c_dw:{en:'Your drawings',gu:'તમારા ડ્રોઇંગ',hi:'आपकी ड्रॉइंग'},c_none:{en:'Nothing needed from you right now.',gu:'અત્યારે તમારી પાસેથી કંઈ જોઈતું નથી.',hi:'अभी आपसे कुछ नहीं चाहिए।'},
  c_approve:{en:'Approve',gu:'મંજૂર કરો',hi:'मंज़ूर करें'},c_change:{en:'Ask for a change',gu:'ફેરફાર માટે કહો',hi:'बदलाव के लिए कहें'},c_approved:{en:'Approved by you',gu:'તમે મંજૂર કર્યું',hi:'आपने मंज़ूर किया'},c_note:{en:'What would you like changed?',gu:'શું ફેરફાર કરવો છે?',hi:'क्या बदलना चाहेंगे?'},
  before:{en:'Before',gu:'પહેલાં',hi:'पहले'},after:{en:'After',gu:'પછી',hi:'बाद में'},pt_photo:{en:'Photo',gu:'ફોટો',hi:'फ़ोटो'},pt_done:{en:'Mark as done',gu:'કામ પૂરું થયું',hi:'काम पूरा हुआ'},
- pt_proof:{en:'Add a photo of the finished work',gu:'પૂરા થયેલા કામનો ફોટો ઉમેરો',hi:'पूरे हुए काम की फ़ोटो जोड़ें'},pt_note:{en:'Note (optional)',gu:'નોંધ (જરૂરી નથી)',hi:'नोट (ज़रूरी नहीं)'},
+ pt_proof:{en:'Add a photo or video of the finished work',gu:'પૂરા થયેલા કામનો ફોટો કે વીડિયો ઉમેરો',hi:'पूरे हुए काम की फ़ोटो या वीडियो जोड़ें'},pt_note:{en:'Note (optional)',gu:'નોંધ (જરૂરી નથી)',hi:'नोट (ज़रूरी नहीं)'},
  pt_chg:{en:'Revert asks for a change',gu:'Revert એ ફેરફાર માંગ્યો છે',hi:'Revert ने बदलाव माँगा है'},pt_wait:{en:'Sent to Revert. They will check the photo.',gu:'Revert ને મોકલાયું. તેઓ ફોટો તપાસશે.',hi:'Revert को भेजा गया। वे फ़ोटो जाँचेंगे।'},
  pt_waitl:{en:'Waiting for Revert to check',gu:'Revert ની તપાસ બાકી',hi:'Revert की जाँच बाकी'},pt_again:{en:'Mark as done again',gu:'ફરી પૂર્ણ તરીકે નોંધો',hi:'फिर से पूरा दर्ज करें'},pt_sentp:{en:'sent',gu:'મોકલાયું',hi:'भेजा गया'},
  pt_sent:{en:'Marked done. Revert will have a look.',gu:'પૂર્ણ તરીકે નોંધાયું. Revert જોઈ લેશે.',hi:'पूरा दर्ज हुआ। Revert देख लेगा।'},pt_closed:{en:'Done recently',gu:'હાલમાં પૂરા થયેલા',hi:'हाल में पूरे हुए'},
  pt_room:{en:'Room',gu:'રૂમ',hi:'कमरा'},pt_site:{en:'Whole site',gu:'આખી સાઇટ',hi:'पूरी साइट'},pt_from:{en:'From Revert',gu:'Revert તરફથી',hi:'Revert की ओर से'},pt_no:{en:'Point',gu:'મુદ્દો',hi:'बिंदु'},
  q_photo:{en:'Photo attached',gu:'ફોટો જોડાયો',hi:'फ़ोटो जुड़ी'},q_hint:{en:'Type here, or send a photo',gu:'અહીં લખો, અથવા ફોટો મોકલો',hi:'यहाँ लिखें, या फ़ोटो भेजें'},q_only:{en:'Photo',gu:'ફોટો',hi:'फ़ोटो'},
  pm_title:{en:'Conversation',gu:'વાતચીત',hi:'बातचीत'},pm_none:{en:'No message yet. Write, send a photo or a voice note.',gu:'હજુ કોઈ સંદેશ નથી. લખો, ફોટો કે વોઇસ નોટ મોકલો.',hi:'अभी कोई संदेश नहीं। लिखें, फ़ोटो या वॉइस नोट भेजें।'},
- pm_type:{en:'Write a message',gu:'સંદેશ લખો',hi:'संदेश लिखें'},pm_send:{en:'Send',gu:'મોકલો',hi:'भेजें'},pm_voice:{en:'Voice note',gu:'વોઇસ નોટ',hi:'वॉइस नोट'},pm_photo:{en:'Photo',gu:'ફોટો',hi:'फ़ोटो'},
+ pm_type:{en:'Write a message',gu:'સંદેશ લખો',hi:'संदेश लिखें'},pm_send:{en:'Send',gu:'મોકલો',hi:'भेजें'},pm_voice:{en:'Voice note',gu:'વોઇસ નોટ',hi:'वॉइस नोट'},pm_photo:{en:'Photo or video',gu:'ફોટો કે વીડિયો',hi:'फ़ोटो या वीडियो'},pm_gone:{en:'removed to save space',gu:'જગ્યા બચાવવા કાઢી નાખ્યું',hi:'जगह बचाने के लिए हटाया'},pm_vid:{en:'Video',gu:'વીડિયો',hi:'वीडियो'},pm_sending:{en:'sending…',gu:'મોકલાય છે…',hi:'भेजा जा रहा है…'},
  pm_rec:{en:'Recording…',gu:'રેકોર્ડ થાય છે…',hi:'रिकॉर्ड हो रहा है…'},pm_cancel:{en:'Cancel',gu:'રદ કરો',hi:'रद्द करें'},pm_nomic:{en:'This device cannot record here.',gu:'આ ફોન અહીં રેકોર્ડ કરી શકતો નથી.',hi:'यह फ़ोन यहाँ रिकॉर्ड नहीं कर सकता।'},
  pm_denied:{en:'Allow the microphone to send a voice note.',gu:'વોઇસ નોટ માટે માઇક્રોફોનની પરવાનગી આપો.',hi:'वॉइस नोट के लिए माइक्रोफ़ोन की अनुमति दें।'},pm_empty:{en:'Write something, or add a photo.',gu:'કંઈક લખો અથવા ફોટો ઉમેરો.',hi:'कुछ लिखें या फ़ोटो जोड़ें।'},
  c_look:{en:'Please have a look',gu:'કૃપા કરીને જુઓ',hi:'कृपया देखें'},c_done:{en:'Mark as done',gu:'થઈ ગયું',hi:'हो गया'},c_hi:{en:'Welcome',gu:'સ્વાગત છે',hi:'स्वागत है'},c_sub:{en:'Your home, one step at a time.',gu:'તમારું ઘર, એક એક પગલે.',hi:'आपका घर, एक-एक क़दम।'}};
@@ -417,7 +428,7 @@ function dueChips(dev,k,opts,cls){const f=dev.f,o=f[k+'_c']?parseDMY(f[k+'_t']):
  const quick=opts.map(x=>`<button type="button" class="chip" data-a="set" data-v="${k}=${x[0]}" aria-pressed="${!own&&String(f[k])===String(x[0])}">${esc(x[1])}</button>`).join(''),other=`<button type="button" class="chip calc" data-a="cal" data-v="f|${k}" aria-pressed="${own}" aria-label="Choose the date from the calendar">${ic('cal')}${own?esc(fd(o))+yr:'Date'}</button>`,side=/scroll/.test(cls||'');
  return `<div class="duew"><div class="chips ${cls||''}">${side?other+quick:quick+other}</div></div>`}
 /* a photo for a field: one clear button to take it; once taken it shows, and a tap removes it */
-const photoTile=(dev,k,label,done)=>{const on=!!dev.f[k],src=on?pickedImg(k):'';return `<button type="button" class="drop pht ${on?'on':''}" data-a="tog" data-v="${k}" aria-pressed="${on}">${src?`<img alt="" src="${src}">`:ic(on?'check':'cam')}<span>${on?esc(done||'Photo added')+'<small>tap to remove it</small>':esc(label)}</span></button>`};
+const photoTile=(dev,k,label,done)=>{const on=!!dev.f[k],src=on?pickedImg(k):'';return `<button type="button" class="drop pht ${on?'on':''}" data-a="tog" data-v="${k}" aria-pressed="${on}">${src?pickedTag(k):ic(on?'check':'cam')}<span>${on?esc(pickedVid(k)?'Video added':done||'Photo added')+'<small>tap to remove it</small>':esc(label)}</span></button>`};
 const dueOf=(f,k)=>{if(f[k+'_c']){const o=parseDMY(f[k+'_t']);return o==null?NaN:o}return +f[k]};
 const forLabel=(p,k,vendor)=>k==='vendor'?(vendor||'Vendor'):k==='client'?(p.client.n||'Client'):agOf(k)?agN(k):k?(stf(k).full||stf(k).n):'Choose';
 const areaLabel=(p,id)=>id==null?'Choose the room':id===''?'Whole site':entN(p,id)||'Choose the room';
@@ -560,7 +571,7 @@ function momCapture(v,dev){const p=pOf(v.pid),f=dev.f,opts=forOptions(p);if(f.m_
   <div class="lbl mt">This visit · ${plural(here.length,'point')}</div>${here.length?ptList(here,dev):`<div class="rows"><div class="empty sm">${ic('mom')}<span>Write the first point below. Under ten seconds each.</span></div></div>`}
   <div class="dock"><div class="composer"><div class="pickrow">${pickBtn(dev,'for','m_for',p.id,forLabel(p,f.m_for,f.m_vendor),'user',v.id)}${pickBtn(dev,'area','m_area',p.id,areaLabel(p,f.m_area),'pin')}</div>
    <p class="keep">${ic('lock')}<span>Both stay for the next points, until you change them.</span></p>
-   <div class="ctext">${fin(dev,'m_text','Type or speak the point…')}<button type="button" class="camb ${f.m_photo?'on':''}" data-a="tog" data-v="m_photo" aria-label="${f.m_photo?'Photo added: tap to remove it':'Take a photo'}" aria-pressed="${!!f.m_photo}">${f.m_photo&&pickedImg('m_photo')?`<img alt="" src="${pickedImg('m_photo')}">`:ic(f.m_photo?'check':'cam')}<span>${f.m_photo?'Added':'Photo'}</span></button></div>
+   <div class="ctext">${fin(dev,'m_text','Type or speak the point…')}<button type="button" class="camb ${f.m_photo?'on':''}" data-a="tog" data-v="m_photo" aria-label="${f.m_photo?'Added: tap to remove it':'Photo or video'}" aria-pressed="${!!f.m_photo}">${f.m_photo&&pickedImg('m_photo')?pickedTag('m_photo'):ic(f.m_photo?'check':'cam')}<span>${f.m_photo?'Added':'Photo · video'}</span></button></div>
    <div class="cr dt"><span class="lbl">Due</span>${dueChips(dev,'m_due',[[0,'Today'],[1,'Tmrw'],[2,dueW(2)],[5,dueW(5)],[7,fd(7)]],'scroll')}${Bt('Add','addpt',v.id,'gold','plus')}</div></div>
   <div class="sendbar"><span class="lbl">Send on WhatsApp</span><div class="chips">${sendKeys.map(k=>`<button type="button" class="btn sm wa" data-a="sendparty" data-v="${v.id}|${k}">${ic('wa')}<span>${esc(agN(k).split(' ')[0])} (${freshOf(k)||allOf(k)})${freshOf(k)?'':' ✓'}</span></button>`).join('')||'<span class="mu f12">Points for an agency appear here to send.</span>'}
    ${sendKeys.length>1?Bt('All','sendall',v.id,'sm wa','send'):''}${Bt('PDF','pdf','mom|'+v.id+'|all','sm ghost','file')}${v.st==='open'?Bt('Finish visit','finishvisit',v.id,'sm pri','check'):''}</div></div></div></div>`}
@@ -624,16 +635,19 @@ function moneyView(list){const by={};list.filter(b=>b.amount!=null&&b.st!=='aske
 /* ---------- the conversation on a point (owner's request, 30 Nov 2026): lines, photos and voice notes, as on WhatsApp.
    The office and the agency of the point write; it stays on the point. pmUrl is where a photo or a voice note is read
    from: the preview keeps it in the page, the desk and the app read it from the server. ---------- */
-let pmUrl=function(m,size){return m.url||''};
+let pmUrl=function(m,size){return size==='poster'?(m.thumb||''):m.url||''};
+const vidTile=(poster,secs,size,attrs,cls,busy)=>`<span class="vtile ${cls||''}" role="button" tabindex="0" ${attrs||''}>${poster?`<img alt="" loading="lazy" src="${esc(poster)}">`:''}<i class="vplay">${busy?'<i class="vspin"></i>':ic('play')}</i><i class="vmeta">${ic('vcam')}${secs?secsTxt(secs):''}${size?(secs?' · ':'')+mb(size):''}</i></span>`;
 function ptChat(x,dev,L){L=L||'en';const T=k=>tr(k,L),f=dev.f,mine=dev.id==='agency'?UI.agency:UI.user,rec=VOICE.on&&VOICE.pt===x.id,ms=x.msgs||[];
  const row=m=>{const own=m.by===mine,u=pmUrl(m);return `<div class="pm ${own?'me':''}"><div class="pmb">${own?'':`<div class="pmn">${esc(m.byName||'')}</div>`}
   ${m.k==='photo'?(u?`<button type="button" class="pmph" data-a="pmview" data-v="${x.id}|${m.id}" aria-label="${esc(T('pm_photo'))}"><img alt="" loading="lazy" src="${esc(pmUrl(m,'thumb'))}"></button>`:`<span class="pmph none">${ic('cam')}</span>`):''}
   ${m.k==='voice'?(u?`<audio class="pma" controls preload="none" src="${esc(u)}"></audio>`:`<span class="pma none">${ic('mic')} ${secsTxt(m.secs)}</span>`):''}
-  ${m.text?`<div class="pmt">${esc(m.text)}</div>`:''}<div class="pmw">${m.k==='voice'?secsTxt(m.secs)+' · ':''}${m.on==null||m.on===0?'':fd(m.on)+' · '}${esc(m.at||'')}</div></div></div>`};
+  ${m.k==='video'?(u||m.pending?vidTile(m.poster||m.pending?pmUrl(m,'poster'):'',m.secs,m.size||0,u?`data-a="vplay" data-v="pm|${x.id}|${m.id}" aria-label="${esc(T('pm_vid'))}"`:'','pmvt',m.pending&&!u):`<span class="pma none">${ic('vcam')} ${esc(T('pm_vid'))}</span>`):''}
+  ${m.k!=='text'&&m.file===false?`<div class="pmw">${esc(T('pm_gone'))}</div>`:''}
+  ${m.text?`<div class="pmt">${esc(m.text)}</div>`:''}<div class="pmw">${m.k==='voice'?secsTxt(m.secs)+' · ':''}${m.on==null||m.on===0?'':fd(m.on)+' · '}${esc(m.at||'')}${m.pending?' · '+esc(T('pm_sending')):''}</div></div></div>`};
  return `<div class="pmc"><div class="lbl">${T('pm_title')}${ms.length?' · '+ms.length:''}</div>
   <div class="pml">${ms.length?ms.map(row).join(''):`<p class="mu f12">${T('pm_none')}</p>`}</div>
   ${rec?`<div class="pmrec"><i class="recdot"></i><b class="mono" data-rec>${secsTxt(VOICE.secs)}</b><span class="m">${T('pm_rec')}</span>${Bt(T('pm_cancel'),'voicecancel',x.id,'sm ghost')}${Bt(T('pm_send'),'voicestop',x.id,'sm gold','send')}</div>`
-   :`<div class="pmin"><button type="button" class="ib pmpic ${f.pm_photo?'on':''}" data-a="tog" data-v="pm_photo" aria-pressed="${!!f.pm_photo}" aria-label="${esc(T('pm_photo'))}">${f.pm_photo&&pickedImg('pm_photo')?`<img alt="" src="${pickedImg('pm_photo')}">`:ic(f.pm_photo?'check':'cam')}</button>
+   :`<div class="pmin"><button type="button" class="ib pmpic ${f.pm_photo?'on':''}" data-a="tog" data-v="pm_photo" aria-pressed="${!!f.pm_photo}" aria-label="${esc(T('pm_photo'))}">${f.pm_photo&&pickedImg('pm_photo')?pickedTag('pm_photo'):ic(f.pm_photo?'check':'cam')}</button>
     ${fin(dev,'pm_text',T('pm_type'))}<button type="button" class="ib pmmic" data-a="voicestart" data-v="${x.id}" aria-label="${esc(T('pm_voice'))}" title="${esc(T('pm_voice'))}">${ic('mic')}</button><button type="button" class="ib pmgo" data-a="pmsend" data-v="${x.id}" aria-label="${esc(T('pm_send'))}" title="${esc(T('pm_send'))}">${ic('send')}</button></div>`}</div>`}
 
 /* ---- sheets.js ---- */
@@ -699,9 +713,9 @@ SHEETS.logq=(dev,s)=>{const d=dOf(s.id),p=pOf(d.pid);return {title:'Log a questi
 
 SHEETS.point=(dev,s)=>{const p=pOf(s.pid),f=dev.f;return {title:'Raise a point',sub:p.name+' · from the office, without a visit',body:`<div class="pickrow">${pickBtn(dev,'for','rp_for',p.id,forLabel(p,f.rp_for),'user')}${pickBtn(dev,'area','rp_area',p.id,areaLabel(p,f.rp_area),'pin')}</div>`
   +fld('What is needed',fin(dev,'rp_text','e.g. Choose the kitchen platform stone'))+fld('By',dueChips(dev,'rp_due',[[0,'Today'],[1,'Tomorrow'],[2,dueW(2)],[5,dueW(5)],[7,fd(7)]]))
-  +fld('Photo of the issue',photoTile(dev,'rp_photo','Take a photo','Photo added'),'It is shown beside the photo of the finished work, as before and after.')+(f.rp_for==='client'&&DB.set.clientConfirm?`<div class="note wait">${ic('eye')}Client points wait for the office to confirm before the client sees them (a setting).</div>`:''),foot:cancelB()+Bt('Add point','doraise',p.id,'gold','plus')}};
+  +fld('Photo of the issue',photoTile(dev,'rp_photo','Photo or video','Photo added'),'It is shown beside the photo of the finished work, as before and after.')+(f.rp_for==='client'&&DB.set.clientConfirm?`<div class="note wait">${ic('eye')}Client points wait for the office to confirm before the client sees them (a setting).</div>`:''),foot:cancelB()+Bt('Add point','doraise',p.id,'gold','plus')}};
 SHEETS.vendor=(dev,s)=>({title:'Point for a vendor',sub:'A supplier or anyone outside the project’s agencies',body:fld('Name',fin(dev,'vn','e.g. Asian Tiles')),foot:cancelB()+Bt('Use','dovendor',null,'gold')});
-SHEETS.closept=(dev,s)=>{const x=ptOf(s.id),p=pOf(x.pid);return {title:'Close point '+x.n,sub:partyName(p,x)+' · '+x.text,body:fld('Closing note',fin(dev,'cp_note','e.g. Done, checked on site'))+fld('Photo of the finished work',photoTile(dev,'cp_photo','Take a photo','Photo added'))+(x.photo?`<div class="note">${ic('cam')}<span>This point has a photo from when it was raised. A photo added now is shown beside it as before and after.</span></div>`:''),foot:cancelB()+Bt('Close point','doclose',x.id,'gold','check')}};
+SHEETS.closept=(dev,s)=>{const x=ptOf(s.id),p=pOf(x.pid);return {title:'Close point '+x.n,sub:partyName(p,x)+' · '+x.text,body:fld('Closing note',fin(dev,'cp_note','e.g. Done, checked on site'))+fld('Photo of the finished work',photoTile(dev,'cp_photo','Photo or video','Photo added'))+(x.photo?`<div class="note">${ic('cam')}<span>This point has a photo from when it was raised. A photo added now is shown beside it as before and after.</span></div>`:''),foot:cancelB()+Bt('Close point','doclose',x.id,'gold','check')}};
 /* One point, whole: what was asked, of whom, where; the photo taken then and the photo taken when it was done.
    A point the agency marked done is checked here: the two photos side by side, then "Issue solved" or "Change needed". */
 SHEETS.ptview=(dev,s)=>{const x=ptOf(s.id);if(!x)return {title:'Point',body:empty('This point is not there any more.','info'),foot:Bt('Close','close',null,'ghost')};
@@ -854,13 +868,19 @@ function obApply(ob){let p=ob.pid?pOf(ob.pid):null;const fresh=!p,was=p&&p.onb;
  return {p,nl,nd,inv,fresh,was}}
 /* a finished site (owner's request, 30 Nov 2026): it leaves the lists and Today; nothing on it changes */
 SHEETS.sitedone=(dev,s)=>{const p=pOf(s.id);return {title:'Mark the site completed',sub:p.name,body:`<p>The site leaves Projects, Today and the reminders to agencies. Its rooms, drawings, points and bills stay as they are, and it is found again with the <b>Completed</b> filter on Projects.</p><div class="note">${ic('info')}<span>It can be opened again at any time.</span></div>`,foot:cancelB()+Bt('Mark completed','dositedone',p.id,'gold','check')}};
+/* a video, played full width on black (WhatsApp's way) */
+SHEETS.vplay=(dev,s)=>({title:s.title||'Video',sub:s.sub||'',wide:true,dark:true,body:`<div class="vpw"><video class="vpv" controls autoplay playsinline ${s.poster?`poster="${esc(s.poster)}"`:''} src="${esc(s.src)}"></video></div>`,foot:Bt(s.back?'Back':'Close','close',null,'ghost')});
 /* a photo of the conversation, large */
 SHEETS.pmphoto=(dev,s)=>{const x=ptOf(s.pt),m=x&&(x.msgs||[]).find(y=>y.id===s.id);return {title:m?esc(m.byName||''):'Photo',sub:m?(m.on?fd(m.on)+' · ':'')+(m.at||''):'',wide:true,body:m?`<img class="pmbig" alt="" src="${esc(pmUrl(m,'view'))}">${m.text?`<p class="mt">${esc(m.text)}</p>`:''}`:empty('This photo is not there any more.','info'),foot:Bt('Close','close',null,'ghost')}};
+/* removing files of a completed site: said plainly before it is done */
+SHEETS.storagedel=(dev,s)=>{const fs=(STORE.files[s.pid]||[]).filter(x=>dev.f['st_'+x.id]),size=fs.reduce((n,x)=>n+x.size,0),p=((STORE.sum&&STORE.sum.projects)||[]).find(x=>x.id===s.pid)||{name:''};
+ return {title:'Remove '+plural(fs.length,'file'),sub:esc(p.name)+' · frees '+mb(size),body:`<p>The files go for good: they cannot be brought back. The points, messages, drawings and bills they belong to stay, and the project's history records who removed how much.</p><div class="chips ro">${STK.filter(k=>fs.some(x=>x.k===k[0])).map(k=>`<span class="chip">${k[1]} · ${fs.filter(x=>x.k===k[0]).length}</span>`).join('')}</div>`,foot:cancelB()+Bt('Remove','dostoragedel',s.pid,'bad','x')}};
+
 
 /* ---- desk.js ---- */
 /* Revert Desk: the single window for staff in the browser (rvt_desk), in the Glass theme's own layout:
    a glass navbar on top, frosted panes on the colour field, one strong focus card. List on the left, the record on the right. */
-const DNAV=[['today','Today','home'],['projects','Projects','folder'],['drawings','Drawings','dwg'],['questions','Questions','chat'],['mom','MOM','mom'],['bills','Bills','bill'],['review','Review','review'],['setup','Setup','setup']];
+const DNAV=[['today','Today','home'],['projects','Projects','folder'],['drawings','Drawings','dwg'],['questions','Questions','chat'],['mom','MOM','mom'],['bills','Bills','bill'],['review','Review','review'],['storage','Storage','layers'],['setup','Setup','setup']];
 function deskCounts(){const ps=myProjects().filter(p=>p.onb).map(p=>p.id);return {today:todayFor(me()).length,projects:myProjects().length,drawings:DB.drawings.filter(d=>ps.includes(d.pid)&&d.st!=='released').length,
  q:openQs(),questions:openQs(),mom:DB.points.filter(x=>ps.includes(x.pid)&&x.st==='open').length,bills:DB.bills.filter(b=>ps.includes(b.pid)&&['submitted','asked','accepted','part_paid'].includes(b.st)).length}}
 function deskLogin(dev){const u=me();return `<div class="bw"><div class="bw-bar"><i></i><i></i><i></i><div class="url">${ic('lock')}erp.revert.co.in/office/login</div></div><div class="scr"><div class="desk"><div class="dlogin enter">
@@ -869,7 +889,7 @@ function deskLogin(dev){const u=me();return `<div class="bw"><div class="bw-bar"
   <section class="dl-form"><h2 class="serif">Welcome back</h2><p class="t2">Log in to the back office.</p>${fld('Email',`<input class="inp" id="dk_login" value="${u.login}@revert.co.in" readonly>`)}${fld('Password',`<input class="inp" id="dk_pw" type="password" value="••••••••" readonly>`)}
    ${Bt('Log in','signin',null,'gold lg blk')}<div class="lbl mt">Demo · log in as</div><div class="chips">${demoUsers()}</div><p class="mu f12">Each person sees only their own projects; money is visible to the owner alone.</p></section></div>${sheetHTML(dev)}</div></div></div>`}
 function deskHTML(dev){if(!dev.signed)return deskLogin(dev);const u=me(),c=deskCounts(),sec=dev.sec==='onboard'?'projects':dev.sec,k=dev.sec+'|'+(dev.sec==='projects'?dev.pid+'|'+(dev.ptab||''):dev.sec==='onboard'&&dev.ob?dev.ob.step:''),fresh=dev._k!==k;dev._k=k;
- const body={today:deskToday,projects:deskProjects,drawings:deskDrawings,questions:deskQuestions,mom:deskMom,bills:deskBills,review:deskReview,setup:deskSetup,onboard:d=>`<div class="pad">${obWizard(d)}</div>`}[dev.sec](dev);
+ const body={today:deskToday,projects:deskProjects,drawings:deskDrawings,questions:deskQuestions,mom:deskMom,bills:deskBills,review:deskReview,storage:deskStorage,setup:deskSetup,onboard:d=>`<div class="pad">${obWizard(d)}</div>`}[dev.sec](dev);
  return `<div class="bw"><div class="bw-bar"><i></i><i></i><i></i><div class="url">${ic('lock')}erp.revert.co.in/office</div></div>
  <div class="scr"><div class="desk"><header class="gnav"><button type="button" class="gn-home" data-a="nav" data-v="today" aria-label="Home">${ic('home')}</button><div class="gn-app">${LOGO}</div>
   <nav class="gn-menu" aria-label="Revert Desk">${DNAV.filter(n=>canSec(n[0])).map(n=>`<button type="button" data-a="nav" data-v="${n[0]}" ${sec===n[0]?'aria-current="page"':''}>${ic(n[2])}<span>${n[1]}</span>${c[n[0]]?`<b ${n[0]==='questions'?`class="q" title="${plural(c.q,'question')} waiting for an answer"`:''}>${c[n[0]]}</b>`:''}</button>`).join('')}</nav>
@@ -958,6 +978,31 @@ function deskReview(dev){const ps=myProjects(),rows=ps.map(p=>[p,picture(p)]),n=
   ${card('Projects','',`<div class="tw"><table class="tb rv"><thead><tr><th>Project</th><th>Status</th><th>Agencies</th><th>Drawings</th><th>Work</th><th>Points</th><th>Blockers</th><th></th></tr></thead><tbody>${rows.map(([p,pic])=>{const g=pic.progress,old=pic.blockers[0];
    return p.onb?`<tr class="lk" data-a="proj" data-v="${p.id}"><td><b>${esc(p.name)}</b><div class="t2">${esc(p.label)}</div></td><td>${stPill(p)}</td>${cellp(g.ag[0],g.ag[1],'brz')}${cellp(g.dr[0],g.dr[1],'brz')}${cellp(g.wk[0],g.wk[1],'ok',g.wk[2])}${cellp(g.pt[0],g.pt[1],'ok')}<td>${pic.blockers.length?`<b class="c-bad num">${pic.blockers.length}</b><div class="t2">${esc(old.text)} · ${old.age} d</div>`:'<span class="c-ok b">none</span>'}</td><td>${ic('chev','mu')}</td></tr>`
     :`<tr class="lk" data-a="proj" data-v="${p.id}"><td><b>${esc(p.name)}</b><div class="t2">${esc(p.label)}</div></td><td>${pill('to configure','gold')}</td><td colspan="5" class="mu">Runs the earlier way: ${p.tasks.length} hand-made tasks. Configure it to see its picture.</td><td>${ic('chev','mu')}</td></tr>`}).join('')}</tbody></table></div>`)}`}
+
+/* Storage: each site's files by kind, largest first; a completed site's files can be chosen and removed */
+function storageSample(){const ps=DB.projects.filter(p=>p.onb||p.tasks.length);const sum={projects:ps.map((p,i)=>{const k={photo:(6+i*3)*1048576*1.7,video:i%2?24*1048576:0,voice:(i+1)*262144,drawing:(4+i)*1048576,bill:i*524288,file:(2+i)*1048576};
+  return {id:p.id,name:p.name,done:!!p.done,doneOn:p.doneOn,k,total:Object.values(k).reduce((a,b)=>a+b,0)}}).sort((a,b)=>(a.done===b.done?b.total-a.total:a.done?-1:1))};sum.total=sum.projects.reduce((n,p)=>n+p.total,0);return sum}
+function storageFilesSample(pid){const pts=DB.points.filter(x=>x.pid===+pid&&x.photo);return [...pts.map(x=>({id:'f'+x.id,k:'photo',what:'Point '+x.n,name:'photo.jpg',size:1.8*1048576,on:x.on})),{id:'fv'+pid,k:'video',what:'Point 3 · Kitchen',name:'video.mp4',size:9.6*1048576,on:-4},{id:'fd'+pid,k:'drawing',what:'FL-01 Furniture layout · rev 2',name:'FL-01.pdf',size:3.2*1048576,on:-12}]}
+function deskStorage(dev){if(!canStorage())return dhead('Storage','')+empty('Storage is for owners and principal consultants.','lock');
+ const st=STORE.sum||(STORE_LOAD?null:(STORE.sum=storageSample()));
+ if(!st)return dhead('Storage','What each site’s files take on the server')+`<div class="card">${empty('Reading the sizes of the files…','layers')}</div>`;
+ if(dev.stp)return storageProject(dev,+dev.stp,st);
+ const max=Math.max(1,...st.projects.map(p=>p.total));
+ return dhead('Storage',`${mb(st.total)} in all · ${plural(st.projects.length,'site')} with files`,Bt('Refresh','storageload','','sm','refresh'))
+  +`<div class="note">${ic('info')}<span>Files of a site marked <b>completed</b> can be removed to save space. The points, messages, drawings and bills stay; only their files go. Active sites can only be looked at.</span></div>`
+  +card('Sites','<span class="mu f12">largest first · completed sites on top</span>',`<div class="tw"><table class="tb stt"><thead><tr><th>Site</th>${STK.map(k=>`<th>${k[1]}</th>`).join('')}<th>Total</th><th></th></tr></thead><tbody>${st.projects.map(p=>`<tr class="lk" data-a="storageopen" data-v="${p.id}"><td><b>${esc(p.name)}</b><div class="t2">${p.done?`<span class="c-ok">completed${p.doneOn!=null?' · '+fd(p.doneOn):''}</span>`:'active'}</div></td>${STK.map(k=>`<td class="mono">${p.k[k[0]]?mb(p.k[k[0]]):'<span class="mu">—</span>'}</td>`).join('')}<td><div class="stbar"><i style="width:${Math.max(2,Math.round(100*p.total/max))}%"></i></div><b class="mono">${mb(p.total)}</b></td><td>${ic('chev','mu')}</td></tr>`).join('')||`<tr><td colspan="9">${empty('No site has files yet.','layers')}</td></tr>`}</tbody></table></div>`)}
+function storageProject(dev,pid,st){const p=st.projects.find(x=>x.id===pid)||{id:pid,name:(pOf(pid)||{}).name||'',k:{},total:0,done:!!(pOf(pid)||{}).done},f=dev.f;
+ const fs=STORE.files[pid]||(STORE_LOAD?null:(STORE.files[pid]=storageFilesSample(pid)));
+ const head=`<div class="stbk">${Bt('All sites','ui','stp=','sm ghost','back')}</div>`+dhead(esc(p.name),`${mb(p.total)} · ${p.done?'completed: its files can be removed':'active: its files can only be looked at'}`);
+ if(!fs)return head+`<div class="card">${empty('Reading the files…','layers')}</div>`;
+ const sel=fs.filter(x=>f['st_'+x.id]),selSize=sel.reduce((n,x)=>n+x.size,0);
+ return head+(p.done?'':`<div class="note gold">${ic('lock')}<span>Mark the site completed (Projects › the site › Mark site completed) to remove its files.</span></div>`)
+  +STK.filter(k=>fs.some(x=>x.k===k[0])).map(k=>{const items=fs.filter(x=>x.k===k[0]),tot=items.reduce((n,x)=>n+x.size,0),all=items.every(x=>f['st_'+x.id]);
+   return card(`${k[1]} · ${items.length}`,`<span class="mono">${mb(tot)}</span>${p.done?`<button type="button" class="chip" data-a="storageall" data-v="${k[0]}" aria-pressed="${all}">${ic('check')}${all?'All chosen':'Choose all'}</button>`:''}`,
+    `<div class="rows">${items.map(x=>p.done?`<button type="button" class="rw lk ck" data-a="tog" data-v="st_${x.id}" aria-pressed="${!!f['st_'+x.id]}"><i class="box">${ic('check')}</i><div class="m"><div class="t1">${esc(x.what||x.name)}</div><div class="t2">${esc(x.name)}${x.on!=null?' · '+fd(x.on):''}</div></div><div class="r mono">${mb(x.size)}</div></button>`
+     :`<div class="rw"><div class="m"><div class="t1">${esc(x.what||x.name)}</div><div class="t2">${esc(x.name)}${x.on!=null?' · '+fd(x.on):''}</div></div><div class="r mono">${mb(x.size)}</div></div>`).join('')}</div>`)}).join('')
+  +(fs.length?'':`<div class="card">${empty('No file is left on this site.','check')}</div>`)
+  +(p.done&&fs.length?`<div class="stfoot">${sel.length?`<span><b>${sel.length}</b> chosen · frees <b>${mb(selSize)}</b></span>`:'<span class="mu">Choose the files to remove.</span>'}${Bt('Remove chosen files','storagedel',pid,'bad','x')}</div>`:'')}
 
 function deskSetup(dev){const own=can('setup'),t=own?(dev.stab||'settings'):'agencies',s=DB.set;let b='';
  const sw=(k,on,label,hint)=>`<button type="button" class="sw-row" data-a="setting" data-v="${k}" aria-pressed="${on}"><i class="switch"></i><div><b>${label}</b><small>${hint}</small></div></button>`;
@@ -1094,7 +1139,7 @@ function agencyHTML(dev){const a=agOf(UI.agency),L=UI.lang.agency,T=k=>tr(k,L),g
   if(!x||!p){bar=abar(T('points'),'',{back:1});body=`<div class="card solid">${empty(T('allclear'))}</div>`}
   else{const open=x.st==='open',f=dev.f,chk=open&&x.rev==='check',chg=open&&x.rev==='change';bar=abar(T('pt_no')+' '+x.n,esc(p.name)+' · '+esc(x.e?entN(p,x.e):T('pt_site')),{back:1,right:chk?pill(T('pt_sentp'),'gold','clock'):open?'':pill(T('done'),'ok','check')});
    body=`<div class="card solid"><div class="rw">${open?calTile(x.due,L):`<span class="mi ok">${ic('check')}</span>`}<div class="m"><div class="t1"><span class="tx ptx">${esc(x.text)}</span></div><div class="t2">${T('pt_from')}${x.on!=null?' · '+fd(x.on):''}${open&&x.due!=null?' · '+T('by')+' '+fd(x.due):''}</div></div></div>${chg?`<div class="note bad chgn">${ic('refresh')}<span><b>${T('pt_chg')}</b>${x.chgOn!=null?' · '+fd(x.chgOn):''}<br>${esc(x.chg)}</span></div>`:''}${ptBA(x,L)}</div>
-    ${chk?`<div class="note gold">${ic('clock')}<span>${T('pt_wait')}${x.doneOn!=null?' · '+fd(x.doneOn):''}${x.note?' · '+esc(x.note):''}</span></div>`:open?`<div class="card solid"><header class="hd"><h3>${chg?T('pt_again'):T('pt_done')}</h3></header><button type="button" class="drop pht ${f.ad_photo?'on':''}" data-a="tog" data-v="ad_photo" aria-pressed="${!!f.ad_photo}">${f.ad_photo&&pickedImg('ad_photo')?`<img alt="" src="${pickedImg('ad_photo')}">`:ic(f.ad_photo?'check':'cam')}<span>${T('pt_proof')}${f.ad_photo?' ✓':''}</span></button>${fld(T('pt_note'),fin(dev,'ad_note',''))}${Bt(T('pt_done'),'agdone',x.id,'gold lg blk','check')}</div>`
+    ${chk?`<div class="note gold">${ic('clock')}<span>${T('pt_wait')}${x.doneOn!=null?' · '+fd(x.doneOn):''}${x.note?' · '+esc(x.note):''}</span></div>`:open?`<div class="card solid"><header class="hd"><h3>${chg?T('pt_again'):T('pt_done')}</h3></header><button type="button" class="drop pht ${f.ad_photo?'on':''}" data-a="tog" data-v="ad_photo" aria-pressed="${!!f.ad_photo}">${f.ad_photo&&pickedImg('ad_photo')?pickedTag('ad_photo'):ic(f.ad_photo?'check':'cam')}<span>${T('pt_proof')}${f.ad_photo?' ✓':''}</span></button>${fld(T('pt_note'),fin(dev,'ad_note',''))}${Bt(T('pt_done'),'agdone',x.id,'gold lg blk','check')}</div>`
      :`<div class="note ok">${ic('check')}<span>${T('done')}${x.closedOn!=null?' · '+fd(x.closedOn):''}${x.doneBy?' · '+esc(x.doneBy):''}${x.note?' · '+esc(x.note):''}</span></div>`}<div class="card solid">${ptChat(x,dev,L)}</div>`}}
  if(t.s==='drawings'){bar=abar(T('drawings'),T('current'),{serif:1});body=dws.length?`<div class="dgal">${dws.map(dcard).join('')}</div>`:`<div class="card solid">${empty(T('allclear'),'dwg')}</div>`}
  if(t.s==='dwg'){const d=dOf(t.id),r=cur(d),qs=d.q.filter(q=>q.by===a.id);hide=true;bodyCls='momb';bar=abar(esc(d.title),sheetNo(d)+' · '+T('rev')+' '+r.n+' · '+esc(pOf(d.pid).name),{back:1});
@@ -1214,13 +1259,20 @@ const A={
  pmsend(v,el,dev){const x=ptOf(v),f=dev.f,L=dev.id==='agency'?UI.lang.agency:'en',text=(f.pm_text||'').trim(),photo=!!f.pm_photo;if(!x)return;
   if(!text&&!photo)return toast(tr('pm_empty',L),'wait');
   const ag=dev.id==='agency',by=ag?UI.agency:UI.user,byName=ag?((agOf(UI.agency).people||[])[0]||{n:agN(UI.agency)}).n:(me().full||me().n);
-  OP.pointSay(x,{k:photo?'photo':'text',text,by,byName,url:photo?pickedImg('pm_photo'):''});f.pm_text='';f.pm_photo=false},
+  const vid=photo&&pickedVid('pm_photo');OP.pointSay(x,{k:photo?(vid?'video':'photo'):'text',text,by,byName,url:photo&&!vid?pickedImg('pm_photo'):'',thumb:vid?pickedImg('pm_photo'):''});f.pm_text='';f.pm_photo=false},
  voicestart(v,el,dev){const x=ptOf(v),L=dev.id==='agency'?UI.lang.agency:'en';if(!x)return;VOICE.start(x.id,()=>render(),code=>toast(tr('pm_'+code,L),'wait'))},
  voicestop(v,el,dev){const x=ptOf(v);if(!x)return;const ag=dev.id==='agency',by=ag?UI.agency:UI.user,byName=ag?((agOf(UI.agency).people||[])[0]||{n:agN(UI.agency)}).n:(me().full||me().n);
   VOICE.stop(clip=>{OP.pointSay(x,{k:'voice',text:'',by,byName,secs:clip.secs,url:clip.url,voice:clip});render()})},
  voicecancel(v,el,dev){VOICE.stop(null)},
+ vplay(v,el,dev){const [k,pt,id]=String(v).split('|'),x=ptOf(pt),m=x&&(x.msgs||[]).find(y=>y.id===id);if(!m)return;openSheet(dev,'vplay',{src:pmUrl(m),poster:m.poster?pmUrl(m,'poster'):'',title:esc(m.byName||''),sub:(m.secs?secsTxt(m.secs)+' · ':'')+(m.on?fd(m.on)+' · ':'')+(m.at||''),back:dev.sheet&&dev.sheet.k!=='vplay'?dev.sheet:null})},
  pmview(v,el,dev){const [pt,id]=v.split('|');openSheet(dev,'pmphoto',{pt,id,back:dev.sheet&&dev.sheet.k!=='pmphoto'?dev.sheet:null})},
  stagepick(v,el,dev){const f=dev.f;f.c_ph=v;if(f.c_st!=='work'&&f.c_st!=='wait')f.c_st='work'},
+ /* Storage */
+ storageopen(v,el,dev){dev.stp=String(v)},
+ storageload(v,el,dev){STORE.sum=null;STORE.files={};if(STORE_LOAD){STORE_LOAD();if(dev.stp)STORE_LOAD(+dev.stp)}},
+ storageall(v,el,dev){const fs=(STORE.files[+dev.stp]||[]).filter(x=>x.k===v),all=fs.every(x=>dev.f['st_'+x.id]);fs.forEach(x=>{dev.f['st_'+x.id]=!all})},
+ storagedel(v,el,dev){const fs=(STORE.files[+v]||[]).filter(x=>dev.f['st_'+x.id]);if(!fs.length)return toast('Choose the files to remove.','wait');openSheet(dev,'storagedel',{pid:+v})},
+ dostoragedel(v,el,dev){const pid=+v,ids=(STORE.files[pid]||[]).filter(x=>dev.f['st_'+x.id]).map(x=>x.id);ids.forEach(id=>{delete dev.f['st_'+id]});const freed=OP.storageFree(pid,ids);dev.sheet=null;toast(`${plural(ids.length,'file')} removed · ${mb(freed)} freed.`)},
  /* a finished site, and one opened again */
  sitedone(v,el,dev){openSheet(dev,'sitedone',{id:+v})},
  dositedone(v,el,dev){const p=pOf(v);OP.complete(p,true);dev.sheet=null;if(dev.phone&&dev.stack.length>1)dev.stack.pop();else dev.pid=null;toast(`${p.name} is completed. It is under Completed on Projects.`)},
@@ -1555,7 +1607,10 @@ Object.assign(STR,{
  q_sent:{en:'Question sent to Revert.',gu:'પ્રશ્ન Revert ને મોકલાયો.',hi:'सवाल Revert को भेजा गया।'},b_sent:{en:'Bill sent to Revert.',gu:'બિલ Revert ને મોકલાયું.',hi:'बिल Revert को भेजा गया।'},
  c_ok:{en:'Approved. Recorded with your name, the date and the time.',gu:'મંજૂર. તમારા નામ, તારીખ અને સમય સાથે નોંધાયું.',hi:'मंज़ूर। आपके नाम, तारीख और समय के साथ दर्ज हुआ।'},
  c_chg:{en:'Sent to Revert. A new revision will follow.',gu:'Revert ને મોકલાયું. નવું રિવિઝન આવશે.',hi:'Revert को भेजा गया। नया रिविज़न आएगा।'},c_dn:{en:'Marked done.',gu:'પૂર્ણ તરીકે નોંધાયું.',hi:'पूरा दर्ज हुआ।'},
- yoursites:{en:'Your sites',gu:'તમારી સાઇટ',hi:'आपकी साइट'}});
+ yoursites:{en:'Your sites',gu:'તમારી સાઇટ',hi:'आपकी साइट'},
+ vidcam:{en:'Record a video',gu:'વીડિયો રેકોર્ડ કરો',hi:'वीडियो रिकॉर्ड करें'},vidgal:{en:'Video from the gallery',gu:'ગેલેરીમાંથી વીડિયો',hi:'गैलरी से वीडियो'},
+ vidbig:{en:'That video is still larger than 30 MB. Record a shorter one.',gu:'વીડિયો હજુ 30 MB થી મોટો છે. નાનો વીડિયો રેકોર્ડ કરો.',hi:'वीडियो अभी भी 30 MB से बड़ा है। छोटा वीडियो रिकॉर्ड करें।'},
+ vidplay:{en:'Video: play',gu:'વીડિયો: ચલાવો',hi:'वीडियो: चलाएँ'}});
 const T=k=>tr(k,L());
 
 /* ---------- one snapshot fills everything ---------- */
@@ -1615,7 +1670,7 @@ const sync=(name,args,tmp)=>send('POST','/staff/op',{name,args},tmp);
 async function pump(){if(APP.busy||!APP.role)return;if(!APP.queue.length){if(UI.offline)reload(true);return}
  APP.busy=true;document.documentElement.dataset.sync='1';let failed=null,sent=0;
  while(APP.queue.length){const o=APP.queue[0];
-  try{const r=await api(o.m,mapIds(o.p),mapIds(o.b));if(o.tmp&&r&&r.id)APP.ids[o.tmp]=r.id;APP.queue.shift();sent++}
+  try{const r=await api(o.m,mapIds(o.p),await withMedia(mapIds(o.b)));if(o.tmp&&r&&r.id)APP.ids[o.tmp]=r.id;APP.queue.shift();sent++;videoMarks(o.b).forEach(id=>local('video/sent',{id}).catch(()=>{}))}
   catch(e){if(e.code==='OFFLINE'){setOffline(true);break}if(e.status===401){APP.busy=false;return signedOut()}failed=e;APP.queue.length=0}}
  const offline=UI.offline&&APP.queue.length;
  if(!offline){try{await load(true);remapUI()}catch(e){if(e.code==='OFFLINE')setOffline(true);else failed=failed||e}}
@@ -1625,7 +1680,18 @@ async function pump(){if(APP.busy||!APP.role)return;if(!APP.queue.length){if(UI.
 function wrapOP(name,fn){const orig=OP[name];if(!orig)return;OP[name]=function(){APP.depth++;let r;try{r=orig.apply(OP,arguments)}finally{APP.depth--}if(!APP.depth)fn.apply(null,[r].concat(Array.prototype.slice.call(arguments)));return r}}
 const wrapA=(name,after)=>{const o=A[name];A[name]=function(v,el,dev){const r=o.apply(A,arguments);after(v,el,dev);return r}};
 const uid=()=>'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-const takeImg=(...keys)=>{for(const k of keys){const g=APP.img[k];if(g){delete APP.img[k];return g.b64}}return ''};
+const takeImg=(...keys)=>{for(const k of keys){const g=APP.img[k];if(g){delete APP.img[k];return g.video?{__video:g.video,thumb:g.thumb||'',before:g.before||0}:g.b64}}return ''};
+/* a video is made smaller on the phone in the background, as WhatsApp does: the request carries a mark of it,
+   and the smaller file takes the mark's place only when it goes, so nothing on the screen waits for it */
+const videoMarks=v=>!v||typeof v!=='object'?[]:v.__video?[v.__video]:Object.values(v).flatMap(videoMarks);
+async function withMedia(v){if(!v||typeof v!=='object')return v;
+ if(Array.isArray(v))return Promise.all(v.map(withMedia));const o={};
+ for(const k of Object.keys(v)){const x=v[k];
+  if(x&&typeof x==='object'&&x.__video){const r=await local('video/done',{id:x.__video});if(r.size>30e6)throw new Error(T('vidbig'));
+   /* the video, its first frame (shown before it plays, as on WhatsApp) and the size it had before */
+   o[k]=await (await fetch(r.blob+'?b64=1')).text();o[k+'_poster']=x.thumb?await (await fetch(x.thumb+'?b64=1')).text():'';o[k+'_orig']=x.before||r.before||0}
+  else o[k]=await withMedia(x)}
+ return o}
 
 /* staff: the same operations as the desk */
 wrapOP('setLine',(r,p,l,st,x)=>sync('set_line',Object.assign({line:l.id,state:st,cause:(x||{}).cause||'',ref:(x||{}).ref||'',note:(x||{}).note||'',agency:l.ag||''},x&&x.ph!==undefined?{phase:x.ph||''}:{})));
@@ -1644,9 +1710,9 @@ wrapOP('solvePoint',(r,x)=>sync('solve_point',{point:x.id}));
 wrapOP('changePoint',(r,x,note)=>sync('change_point',{point:x.id,note:note||''}));
 wrapOP('say',(r,d,by,text)=>sync('say',{drawing:d.id,to:by,text},d.q[d.q.length-1].id));
 /* the conversation on a point (30 Nov 2026): the office through its operation, the agency through its own route */
-wrapOP('pointSay',(m,x,o)=>{const body={text:o.text||'',kind:o.k,secs:o.secs||0,file:o.k==='photo'?takeImg('pm_photo'):o.k==='voice'?o.voice.b64:'',mime:o.k==='voice'?o.voice.mime:o.k==='photo'?'image/jpeg':''};
+wrapOP('pointSay',(m,x,o)=>{const body={text:o.text||'',kind:o.k,secs:o.secs||0,file:o.k==='photo'||o.k==='video'?takeImg('pm_photo'):o.k==='voice'?o.voice.b64:'',mime:o.k==='voice'?o.voice.mime:o.k==='photo'?'image/jpeg':o.k==='video'?'video/mp4':''};
  if(APP.role==='agency')send('POST','/agency/points/'+num(x.id)+'/say',body);else sync('point_say',Object.assign({point:x.id},body))});
-pmUrl=function(m,size){if(m.url)return m.url;const id=num(m.id);if(!id||id.length>=12)return '';return `${API}/files/pmsg/${id}${size?'?size='+size:''}`};
+pmUrl=function(m,size){if(size==='poster'){if(m.thumb)return m.thumb;const pid=num(m.id);return m.poster&&pid&&pid.length<12?`${API}/files/pmsg/${pid}?poster=1`:''}if(m.url)return m.url;if(m.file===false)return '';const id=num(m.id);if(!id||id.length>=12)return '';return `${API}/files/pmsg/${id}${size?'?size='+size:''}`};
 /* a trade added from the trades step of the wizard */
 const addtrade0=A.doaddtrade;A.doaddtrade=function(v,el,dev){const f=dev.f,a={name:(f.nt_n||'').trim(),gu:f.nt_gu||'',hi:f.nt_hi||''},n=TRADES.length;addtrade0.apply(A,arguments);if(TRADES.length>n)sync('add_trade',a,TRADES[TRADES.length-1].id)};
 wrapOP('addPhase',(ph,t,n)=>sync('add_phase',{trade:t,name:n}));
@@ -1714,18 +1780,27 @@ A.obfinish=function(v,el,dev){const ob=dev.ob;if(!ob||APP.saving)return;if(obChe
 
 /* ---------- camera, files, drawings ---------- */
 const fmtSize=n=>n>=1e6?(n/1e6).toFixed(1)+' MB':Math.max(1,Math.round(n/1e3))+' KB';
-async function pick(kind){const r=await local('pick',{kind});if(!r||r.cancelled)return null;const b64=await (await fetch(r.blob+'?b64=1')).text();return {name:r.name,size:r.size,b64}}
+async function pick(kind){const r=await local('pick',{kind});if(!r||r.cancelled)return null;
+ if(r.video)return {name:r.name,size:r.size,b64:'',video:r.video,mime:r.mime||'video/mp4',thumb:r.thumb||'',before:r.before||0};
+ const b64=await (await fetch(r.blob+'?b64=1')).text();return {name:r.name,size:r.size,b64,mime:r.mime||'image/jpeg',thumb:r.thumb||'',before:r.before||0,secs:r.secs||0}}
+/* the buttons where a video may go as well as a photo (30 Nov 2026) */
+const VIDEO_KEYS=['pm_photo','m_photo','rp_photo','cp_photo','aq_photo','ad_photo'];
 const PHOTO_KEYS=['pm_photo','m_photo','rp_photo','cp_photo','aq_photo','ad_photo','ab_doc','ub_doc','py_proof'];
 const tog0=A.tog;A.tog=function(v,el,dev){if(!PHOTO_KEYS.includes(v))return tog0.call(A,v,el,dev);
  if(dev.f[v]&&APP.img[v]){dev.f[v]=false;delete APP.img[v];return}
  /* asked from inside a sheet (raise a point, close a point, a bill): that sheet comes back, with the photo, after the camera */
  dev.f[v]=false;openSheet(dev,'picksrc',{key:v,back:dev.sheet&&dev.sheet.k!=='picksrc'?dev.sheet:null})};
-SHEETS.picksrc=function(dev,s){return {title:T('addphoto'),body:`<div class="langs">${Bt(T('camera'),'pickimg',s.key+'|camera','gold lg blk','cam')}${Bt(T('gallery'),'pickimg',s.key+'|gallery','lg blk','layers')}</div>`}};
+SHEETS.picksrc=function(dev,s){return {title:T('addphoto'),body:`<div class="langs">${Bt(T('camera'),'pickimg',s.key+'|camera','gold lg blk','cam')}${Bt(T('gallery'),'pickimg',s.key+'|gallery','lg blk','layers')}${VIDEO_KEYS.includes(s.key)?Bt(T('vidcam'),'pickimg',s.key+'|video','lg blk','play')+Bt(T('vidgal'),'pickimg',s.key+'|vgallery','lg blk','play'):''}</div>`}};
 /* the photo just taken shows on its button: a small copy of it, made once */
 const thumbOf=b64=>new Promise(done=>{const im=new Image();im.onload=()=>{try{const k=Math.min(1,180/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*k));c.height=Math.max(1,Math.round(im.naturalHeight*k));
    c.getContext('2d').drawImage(im,0,0,c.width,c.height);done(c.toDataURL('image/jpeg',.72))}catch(e){done('')}};im.onerror=()=>done('');im.src='data:image/jpeg;base64,'+b64});
 pickedImg=function(k){const g=APP.img[k];return g&&g.thumb?g.thumb:''};
-A.pickimg=function(v,el,dev){const [key,kind]=v.split('|');dev.sheet=(dev.sheet&&dev.sheet.back)||null;pick(kind).then(g=>{if(g){APP.img[key]=g;dev.f[key]=true;if(kind!=='pdf')thumbOf(g.b64).then(t=>{if(t&&APP.img[key]===g){g.thumb=t;render()}})}render()}).catch(e=>{toast(e.message,'bad');render()})};
+A.pickimg=function(v,el,dev){const [key,kind]=v.split('|'),vid=kind==='video'||kind==='vgallery';dev.sheet=(dev.sheet&&dev.sheet.back)||null;
+ pick(kind).then(g=>{if(g){APP.img[key]=g;dev.f[key]=true;if(kind!=='pdf'&&!vid)thumbOf(g.b64).then(t=>{if(t&&APP.img[key]===g){g.thumb=t;render()}})}render()}).catch(e=>{toast(e.message,'bad');render()})};
+pickedVid=function(k){const g=APP.img[k];return !!(g&&/^video\//.test(g.mime||''))};
+pickedTag=function(k){const g=APP.img[k];if(!g)return '';return pickedVid(k)?`<span class="vthumb">${g.thumb?`<img alt="" src="${g.thumb}">`:''}${ic('play')}</span>`:`<img alt="" src="${pickedImg(k)}">`};
+/* a stored photo may be a video: a play mark, and it plays where a photo opens */
+const isVid=(kind,x,after)=>kind==='point'?!!(after?x.cvid:x.pvid):!!(x&&x.vid);
 A.pickpdf=function(v,el,dev){pick('pdf').then(g=>{if(!g)return;if(g.size>15e6){toast('That file is larger than 15 MB. Send it from the desk.','wait')}else{APP.pdf=g;dev.f.sa_file=true}render()}).catch(e=>{toast(e.message,'bad');render()})};
 A.droppdf=function(v,el,dev){APP.pdf=null;dev.f.sa_file=false};
 const sendappr0=SHEETS.sendappr;SHEETS.sendappr=function(dev,s){const o=sendappr0(dev,s),f=dev.f,p=APP.pdf,r=cur(dOf(s.id)),on=!!(f.sa_file&&p);
@@ -1748,13 +1823,25 @@ A.pdf=function(v){const [kind,a,b]=v.split('|');let path,title;
 /* the MOM of a project, cut by visit and by party: the real PDF, full screen */
 A.dopdf=function(v,el,dev){const f=dev.f,p=pOf(v),q=['party='+encodeURIComponent(f.pf_p||'all'),'state='+(f.pf_st==='all'?'all':'open')];if(f.pf_v)q.push('visit_id='+num(f.pf_v));dev.sheet=null;
  local('pdf/open',{path:API+'/files/project/'+num(v)+'/points-pdf?'+q.join('&'),title:f.pf_v&&visOf(f.pf_v)?'MOM · visit '+visOf(f.pf_v).no:'Points',sub:p?p.name:''}).catch(e=>toast(e.message,'bad'))};
-phOf=function(kind,x,after){const id=num(x.id);if(!id||+id>=LOCAL0)return `<span class="ph ${after?'aft':''}"></span>`;const src=`${API}/files/${kind}/${id}/photo?size=thumb${after?'&close=1':''}&v=${x.pv||0}`;
+phOf=function(kind,x,after){const id=num(x.id);if(!id||+id>=LOCAL0)return `<span class="ph ${after?'aft':''}"></span>`;
+ if(isVid(kind,x,after)){const pst=kind==='point'?(after?x.cvp:x.pvp):x.vp,secs=kind==='point'?(after?x.cvs:x.pvs):x.vs,src=pst?`${API}/files/${kind}/${id}/photo?poster=1${after?'&close=1':''}&v=${x.pv||0}`:'';
+  return `<span class="ph real vid ${after?'aft':''}" role="button" tabindex="0" data-a="photo" data-v="${kind}|${x.id}${after?'|1':''}" aria-label="${esc(T('vidplay'))}" ${src?`style="background-image:url(${src})"`:''}>${ic('play')}${secs?`<i class="vdur">${secsTxt(secs)}</i>`:''}</span>`}const src=`${API}/files/${kind}/${id}/photo?size=thumb${after?'&close=1':''}&v=${x.pv||0}`;
  return `<span class="ph real ${after?'aft':''}" role="button" tabindex="0" data-a="photo" data-v="${kind}|${x.id}${after?'|1':''}" aria-label="${esc(T('aphoto'))}" ${WEB?`data-asrc="${src}"`:`style="background-image:url(${src})"`}></span>`};
 ptPhoto=function(x,after){const id=num(x.id);if(!id||+id>=LOCAL0)return `<span class="ph full ${after?'aft':''}"></span>`;
+ if(isVid('point',x,after)){const pst=after?x.cvp:x.pvp;return vidTile(pst?`${API}/files/point/${id}/photo?poster=1${after?'&close=1':''}&v=${x.pv||0}`:'',after?x.cvs:x.pvs,0,`data-a="photo" data-v="point|${x.id}|${after?1:0}"`,'big')}
  return `<img class="phv" alt="" role="button" tabindex="0" data-a="photo" data-v="point|${x.id}|${after?1:0}" ${WEB?'data-asrc':'src'}="${API}/files/point/${id}/photo?size=view${after?'&close=1':''}&v=${x.pv||0}">`};
 A.photo=function(v,el,dev){const [a,b,c]=v.split('|');openSheet(dev,'photo',b?{kind:a,id:b,close:c==='1',back:dev.sheet&&dev.sheet.k!=='photo'?dev.sheet:null}:{kind:'point',id:a})};
 SHEETS.photo=function(dev,s){const x=s.kind==='point'?ptOf(s.id):null,b=s.kind==='bill'?billOf(s.id):null;
- return {title:b?(b.no||T('bills')):(x&&x.cphoto?tr(s.close?'after':'before',L()):T('aphoto'))+(x&&APP.role==='staff'?' · point '+x.n:''),sub:x?x.text:b?b.what:'',body:`<div class="phw"><img class="phv" alt="" ${WEB?'data-asrc':'src'}="${API}/files/${s.kind}/${num(s.id)}/${b?'document':'photo?size=view'+(s.close?'&close=1':'')+(x?'&v='+(x.pv||0):'')}"></div>`,foot:Bt(T('shut'),'close',null,'ghost')}};
+ return {title:b?(b.no||T('bills')):(x&&x.cphoto?tr(s.close?'after':'before',L()):T('aphoto'))+(x&&APP.role==='staff'?' · point '+x.n:''),sub:x?x.text:b?b.what:'',body:(()=>{const q=s.kind==='question'?(DB.drawings.flatMap(d=>d.q).find(y=>String(y.id)===String(s.id))||{}):null,vid=x?isVid('point',x,s.close):!!(q&&q.vid);
+  const pst=x?(s.close?x.cvp:x.pvp):!!(q&&q.vp),base=`${API}/files/${s.kind}/${num(s.id)}/photo?${s.close?'close=1&':''}${x?'v='+(x.pv||0):''}`;
+  return vid?`<div class="vpw"><video class="vpv" controls autoplay playsinline ${pst?`poster="${base}&poster=1"`:''} src="${base}"></video></div>`:`<div class="phw"><img class="phv" alt="" ${WEB?'data-asrc':'src'}="${API}/files/${s.kind}/${num(s.id)}/${b?'document':'photo?size=view'+(s.close?'&close=1':'')+(x?'&v='+(x.pv||0):'')}"></div>`})(),foot:Bt(T('shut'),'close',null,'ghost')}};
+/* one tap on a video: the phone plays it full screen at once; back returns here (as WhatsApp does) */
+A.vplay=function(v){const [k,pt,id]=String(v).split('|'),x=ptOf(pt),m=x&&(x.msgs||[]).find(y=>y.id===id),mid=m&&num(m.id);
+ if(!m||!mid||mid.length>=12||m.file===false)return;local('video/play',{path:`${API}/files/pmsg/${mid}`,title:m.byName||''}).catch(e=>toast(e.message,'bad'))};
+const photo0=A.photo;A.photo=function(v,el,dev){const [a,b,c]=String(v).split('|'),kind=b?a:'point',id=b||a,close=c==='1',x=kind==='point'?ptOf(id):null,
+ q=kind==='question'?(DB.drawings.flatMap(d=>d.q).find(y=>String(y.id)===String(id))||{}):null;
+ if(x?isVid('point',x,close):!!(q&&q.vid))return local('video/play',{path:`${API}/files/${kind}/${num(id)}/photo?${close?'close=1&':''}v=${x?x.pv||0:0}`,title:x?'Point '+x.n:''}).catch(e=>toast(e.message,'bad'));
+ return photo0.apply(A,arguments)};
 /* a bill's document is the file that was uploaded, or nothing: never a made-up file name */
 const bill0=SHEETS.bill;SHEETS.bill=function(dev,s){const o=bill0(dev,s),b=billOf(s.id);
  o.body=o.body.replace(/<div class="docrow">[^]*?<\/div>/,b.doc&&+num(b.id)<LOCAL0?`<button type="button" class="docrow" data-a="billdoc" data-v="${b.id}">${ic('file')}<span><b>${b.doc==='pdf'?'PDF':'Photo'} of the bill</b> · open</span></button>`:'');return o};

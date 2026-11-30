@@ -634,7 +634,38 @@ html[data-nacc~="setup"] [data-a="addphase"],html[data-nacc~="setup"] [data-a="d
 .c{position:relative}.c .stgb{position:absolute;right:2px;bottom:1px;font-size:9px;font-style:normal;font-weight:750;line-height:1;opacity:.85}
 /* the wizard keeps to the width of a phone: a wide table scrolls inside it instead of widening the page */
 .ob,.obb{min-width:0}.pbody.obp>.ob{flex:1 1 auto;width:100%;max-width:100%}
+/* videos where photos go (30 Nov 2026): a chosen video shows with a play mark; a stored one plays */
+.vthumb{position:relative;display:block;width:100%;height:100%;overflow:hidden;border-radius:inherit;background:#0c111b}
+.vthumb img,.vthumb video{width:100%;height:100%;object-fit:cover;display:block}
+.vthumb>.i,.ph.vid>.i{position:absolute;left:50%;top:50%;width:26px;height:26px;transform:translate(-50%,-50%);color:#fff;filter:drop-shadow(0 1px 3px rgba(0,0,0,.5))}
+.ph.vid{position:relative;background:#0c111b}
+video.phv{width:100%;max-height:70vh;background:#000;border-radius:12px;display:block}
+video.pmv{width:240px;max-width:100%;border-radius:10px;background:#000;display:block}
+/* Storage (30 Nov 2026) */
+.stt td{vertical-align:middle}.stt .mono{white-space:nowrap}
+.stbar{height:6px;border-radius:3px;background:var(--hair);overflow:hidden;min-width:90px;margin-bottom:4px}.stbar i{display:block;height:100%;background:linear-gradient(90deg,var(--g1),var(--g2))}
+.stbk{margin:0 0 6px}
+.stfoot{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;margin-top:12px;border:1px solid var(--hair);border-radius:16px;background:var(--pane-hi);box-shadow:var(--sh)}
+.vthumb.pmvt{width:200px;max-width:100%;aspect-ratio:16/10;border-radius:10px}
+/* a video tile, as on WhatsApp: first frame, round play button, length in the corner (30 Nov 2026) */
+.vtile{position:relative;display:block;overflow:hidden;border-radius:12px;background:linear-gradient(160deg,#283246,#0c111b);cursor:pointer}
+.vtile>img{width:100%;height:100%;object-fit:cover;display:block}
+.vtile .vplay{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.45);backdrop-filter:blur(2px);color:#fff}
+.vtile .vplay .i{width:22px;height:22px;margin-left:3px;fill:#fff;stroke:none}
+.vtile .vmeta{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:5px;padding:16px 9px 6px;font-style:normal;font-size:11.5px;font-weight:650;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.55))}
+.vtile .vmeta .i{width:15px;height:15px}
+.vtile.pmvt{width:230px;max-width:100%;aspect-ratio:3/4;max-height:300px}
+.vspin{width:26px;height:26px;border-radius:50%;border:3px solid rgba(255,255,255,.35);border-top-color:#fff;animation:vsp 1s linear infinite}
+@keyframes vsp{to{transform:rotate(360deg)}}
+.vpw{background:#000;border-radius:14px;overflow:hidden;display:grid;place-items:center}
+video.vpv{width:100%;max-height:72vh;display:block;background:#000}
 
+/* a stored video on a point: its first frame behind the play mark, its length in the corner */
+.ph.vid{background-size:cover;background-position:center}
+.ph.vid .vdur{position:absolute;right:3px;bottom:2px;font-style:normal;font-size:9.5px;font-weight:700;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.vtile.big{width:100%;aspect-ratio:4/3;max-height:340px}
+/* a video played full screen from one tap (the desk: the browser's own full screen) */
+video.vfull{position:fixed;inset:0;width:100vw;height:100vh;background:#000;z-index:10000;object-fit:contain}
 
 
 /* ---------- the app: the preview's phone, at the size of a real screen ---------- */

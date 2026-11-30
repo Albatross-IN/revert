@@ -83,3 +83,13 @@ class RvtDesk(models.AbstractModel):
         mode = a.get("mode")
         self._bill(a.get("bill")).rvt_pay(
             a.get("amount"), a.get("by"), MODE_KEY.get(mode, mode), a.get("file") or None, a.get("name") or None)
+
+    def _storage_sources(self):
+        """Bills: the photo or PDF of a bill, and the proof of a payment."""
+        _ = self.env._
+        return super()._storage_sources() + [
+            ("rvt.bill", "document", "project_id", lambda r: "bill",
+             lambda r: _("Bill · %(agency)s · %(what)s", agency=r.agency_id.name or "", what=r.what or "")),
+            ("rvt.bill.payment", "proof", "project_id", lambda r: "bill",
+             lambda r: _("Payment proof · %(agency)s", agency=r.bill_id.agency_id.name or "")),
+        ]
