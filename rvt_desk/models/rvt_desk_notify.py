@@ -32,7 +32,8 @@ class RvtDesk(models.AbstractModel):
         for template in env["rvt.notify.template"].sudo().search([]):
             templates.setdefault(template.event, {})[template.lang] = template.text
         data["masters"]["templates"] = templates
-        logs = env["rvt.notify.log"].search([], limit=150)
+        # a store reviewer sees the messages of their own project only (never a sign-in code, which has none)
+        logs = env["rvt.notify.log"].search([("project_id", "in", projects.ids)] if self._is_reviewer() else [], limit=150)
         data["wa"] = [{
             "id": log.id, "to": "a%s" % log.partner_id.id if log.partner_id else "",
             "name": log.name or "", "ph": log.phone or "", "text": log.text or "",

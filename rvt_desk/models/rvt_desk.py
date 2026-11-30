@@ -16,6 +16,9 @@ from odoo.addons.rvt_project.models.rvt_picture import short_name
 STATE_OUT = {"not_started": "ns", "waiting": "wait", "working": "work", "done": "done"}
 STATE_IN = {v: k for k, v in STATE_OUT.items()}
 LANG_OUT = {"gu_IN": "gu", "hi_IN": "hi"}
+# the app stores' reviewers (logins, commas between them): they see only the people of their own (demonstration)
+# project, never the studio's other agencies, team or messages
+REVIEW_LOGINS = "rvt.review_logins"
 LANG_IN = {"gu": "gu_IN", "hi": "hi_IN", "en": "en_US"}
 SITE_KIND_OUT = {"other": "any"}
 
@@ -271,9 +274,12 @@ class RvtDesk(models.AbstractModel):
         off = lambda date: (date - today).days if date else None
         config = self.env["rvt.config"].get()
         agencies = self.env["res.partner"].sudo().search([("rvt_is_agency", "=", True)], order="name")
+        projects = self._visible_projects(Project.search([], order="rvt_onboarded desc, id"))
+        reviewer = self._is_reviewer()
+        if reviewer:
+            agencies &= self.env["rvt.project.trade"].sudo().search([("project_id", "in", projects.ids)]).agency_id
         agency_rows = [self._agency_row(a) for a in agencies]
         agency_people = {_num(a["id"]): [p["id"] for p in a["people"]] for a in agency_rows}
-        projects = self._visible_projects(Project.search([], order="rvt_onboarded desc, id"))
         tasks_of = self._hand_made_tasks(projects)
         project_rows = [self._project_row(p, tasks_of, off, today, agency_people) for p in projects]
         pictures = {}
@@ -297,7 +303,7 @@ class RvtDesk(models.AbstractModel):
                 "live": self.env["rvt.live"].info(),
             },
             "masters": self._masters(),
-            "staff": [self._staff_row(u) for u in self._staff_users() | user],
+            "staff": [self._staff_row(u) for u in (self._project_team(projects) if reviewer else self._staff_users()) | user],
             "agencies": agency_rows,
             "projects": project_rows,
             "today": [dict(self._next_row(i), pname=i.get("project", "")) for i in Project.rvt_today(pictures)],
@@ -322,6 +328,17 @@ class RvtDesk(models.AbstractModel):
             "role": "setup", "access": "setup",
             "add_phase": "setup", "del_phase": "setup", "complete": "projects",
         }
+
+    @api.model
+    def _is_reviewer(self):
+        """A store reviewer's sign-in (system parameter ``rvt.review_logins``)."""
+        raw = self.env["ir.config_parameter"].sudo().get_str(REVIEW_LOGINS, "")
+        return self.env.user.login in {login.strip() for login in raw.split(",") if login.strip()}
+
+    @api.model
+    def _project_team(self, projects):
+        projects = projects.sudo()
+        return (projects.rvt_principal_id | projects.rvt_designer_ids | projects.rvt_coordinator_ids).filtered("active")
 
     @api.model
     def _visible_projects(self, projects):
