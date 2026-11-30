@@ -1,6 +1,8 @@
 from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
+from odoo.addons.rvt_base.photos import video_seconds, video_type
+
 FOR_KINDS = [("agency", "An agency"), ("client", "The client"), ("vendor", "A vendor"), ("staff", "Revert staff")]
 POINT_LOCK = 7482001    # the first key of the advisory lock that serialises numbering within a project
 # an agency marks its point done with a photo: the point stays open until the office has looked at it
@@ -55,6 +57,15 @@ class RvtPoint(models.Model):
     close_note = fields.Text(string="Closing note")
     close_photo = fields.Binary(attachment=True)
     has_close_photo = fields.Boolean(compute="_compute_has_photo", store=True)
+    photo_video = fields.Char(string="Photo is a video", copy=False, help="The video type when the photo is a video.")
+    close_photo_video = fields.Char(string="Closing photo is a video", copy=False)
+    # a video shows as its first frame with its length, as on WhatsApp; the size it had before the phone made it smaller
+    photo_poster = fields.Binary(attachment=True, copy=False)
+    close_photo_poster = fields.Binary(attachment=True, copy=False)
+    photo_seconds = fields.Integer(copy=False)
+    close_photo_seconds = fields.Integer(copy=False)
+    photo_original_size = fields.Integer(copy=False, help="Bytes the video had before the phone made it smaller.")
+    close_photo_original_size = fields.Integer(copy=False)
     client_confirmed = fields.Boolean(
         string="Confirmed for the client", default=True,
         help="A point for the client is shown to the client only once the office confirms it.")
@@ -137,9 +148,21 @@ class RvtPoint(models.Model):
             vals["trade_id"] = False
         return vals
 
+    @staticmethod
+    def _rvt_mark_videos(vals):
+        """A photo field may carry a video: its type is kept beside it."""
+        for field, mark in (("photo", "photo_video"), ("close_photo", "close_photo_video")):
+            if field in vals:
+                vals[mark] = video_type(vals[field]) or False
+                vals[field + "_seconds"] = video_seconds(vals[field]) if vals[mark] else 0
+                if not vals[mark]:
+                    vals.update({field + "_poster": False, field + "_original_size": 0})
+        return vals
+
     @api.model_create_multi
     def create(self, vals_list):
         vals_list = [self._rvt_prepare(v) if not v.get("legacy_activity_id") else dict(v) for v in vals_list]
+        vals_list = [self._rvt_mark_videos(v) for v in vals_list]
         last = {}
         for vals in vals_list:
             if vals.get("number"):
@@ -156,6 +179,8 @@ class RvtPoint(models.Model):
         return super().create(vals_list)
 
     def write(self, vals):
+        if "photo" in vals or "close_photo" in vals:
+            vals = self._rvt_mark_videos(dict(vals))
         res = super().write(vals)
         if "photo" in vals or "close_photo" in vals:
             for point in self:

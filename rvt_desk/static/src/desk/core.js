@@ -15,7 +15,7 @@ const inr=n=>'₹'+Math.round(n||0).toLocaleString('en-IN');
 const plural=(n,w,pl)=>n+' '+(n===1?w:(pl||w+'s'));
 let NOW='10:42 am';
 
-const IC={home:'<path d="m3 11 9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',folder:'<path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
+const IC={vcam:'<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h9A1.5 1.5 0 0 1 15 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 3 16.5z"/><path d="m15 10.5 5.2-3a.5.5 0 0 1 .8.4v8.2a.5.5 0 0 1-.8.4l-5.2-3z"/>',home:'<path d="m3 11 9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',folder:'<path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
  dwg:'<path d="M3 21 14 3l3 5-8 13z"/><path d="M9 21h12M7 14h6"/>',mom:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2h6v4H9zM9 11h6M9 15h4"/>',
  bill:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',review:'<path d="M4 20V4M4 20h16"/><path d="M8 16v-4M12 16V8M16 16v-6"/>',setup:'<path d="M4 6h10M18 6h2M4 12h3M11 12h9M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
  check:'<path d="m5 12 5 5 9-10"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>',plus:'<path d="M12 5v14M5 12h14"/>',chev:'<path d="m9 6 6 6-6 6"/>',back:'<path d="m15 6-6 6 6 6"/>',down:'<path d="m6 9 6 6 6-6"/>',
@@ -57,7 +57,12 @@ const ACCK=[['allprojects','Every project'],['projects','Set up projects'],['gri
 const ACCROLE={owner:ACCK.map(x=>x[0]),principal:['allprojects','projects','grid','drawings','approve','mom','agencies','bills','money','setup'],designer:['grid','drawings','mom'],coordinator:['grid','drawings','mom','agencies']};
 const accOf=u=>u&&u.acc?u.acc:[...new Set(((u&&u.roles)||[]).flatMap(r=>ACCROLE[r]||[]))];
 const can=k=>accOf(me()).includes(k);
-const canSec=s=>s==='bills'?can('bills')||can('money'):s==='setup'?can('setup')||can('agencies'):true;
+const canStorage=()=>{const u=me();return !!(u&&(has(u,'owner')||has(u,'principal')))||!!DB.admin};
+const canSec=s=>s==='bills'?can('bills')||can('money'):s==='setup'?can('setup')||can('agencies'):s==='storage'?canStorage():true;
+/* Storage (30 Nov 2026): what each site's files take. Kept apart from DB, which a refresh replaces; the desk fills it from the server */
+const STORE={sum:null,files:{}};let STORE_LOAD=null;
+const STK=[['photo','Photos'],['video','Videos'],['voice','Voice notes'],['drawing','Drawings'],['bill','Bills'],['file','Other files']];
+const mb=n=>n>=1048576?(n/1048576).toFixed(n>=104857600?0:1)+' MB':Math.max(1,Math.round((n||0)/1024))+' KB';
 const planOf=(p,t)=>p.plan.find(x=>x.t===t);
 const lineAg=(p,l)=>l.ag||(planOf(p,l.t)||{}).ag||null;
 const entN=(p,id)=>(p.ents.find(e=>e.id===id)||{n:''}).n;
@@ -69,6 +74,9 @@ const ptOf=id=>DB.points.find(x=>x.id===id);
 let phOf=(kind,x,after)=>`<span class="ph ${after?'aft':''}"></span>`;
 /* the photo just taken for a field, as an address the page can show; the desk and the app give the real one */
 let pickedImg=k=>'';
+/* the file chosen for a button, as it shows on the button; the desk and the app draw a video their own way */
+let pickedTag=k=>`<img alt="" src="${pickedImg(k)}">`;
+let pickedVid=k=>false;
 let ptPhoto=(x,after)=>`<span class="ph full ${after?'aft':''}"></span>`;
 /* questions on drawings nobody has answered yet, on the projects I see */
 const openQs=()=>{const ps=myProjects().map(p=>p.id);return DB.drawings.filter(d=>ps.includes(d.pid)).reduce((n,d)=>n+d.q.filter(q=>!q.ans).length,0)};
@@ -207,12 +215,15 @@ function pushStaff(text,who){if(UI.devs.staff.signed&&(who.includes(UI.user)||is
 /* ---------- operations (each one maps to a model method in the plan) ---------- */
 const OP={
  /* the conversation on a point: a line, a photo or a voice note */
- pointSay(x,m){x.msgs=x.msgs||[];const o=Object.assign({id:'pm'+Date.now(),on:0,at:NOW,ts:Math.floor(Date.now()/1000),text:'',secs:0,file:m.k!=='text'},m);x.msgs.push(o);return o},
+ pointSay(x,m){x.msgs=x.msgs||[];const o=Object.assign({id:'pm'+Date.now(),on:0,at:NOW,ts:Math.floor(Date.now()/1000),text:'',secs:0,file:m.k!=='text',pending:true},m);x.msgs.push(o);return o},
  /* a stage of a trade's work, offered on every line of the trade */
  addPhase(t,n){const ph={id:'ph'+Date.now().toString(36),n};(PH[t]=PH[t]||[]).push(ph);return ph},
  delPhase(t,id){PH[t]=(PH[t]||[]).filter(x=>String(x.id)!==String(id));if(!PH[t].length)delete PH[t]},
  /* a finished site leaves the lists; it can be opened again */
  complete(p,on){p.done=!!on;p.doneOn=on?0:null;p.doneBy=on?UI.user:null},
+ /* files of a completed site removed to save space: the records stay, the files go */
+ storageFree(pid,ids){const fs=STORE.files[pid]||[],gone=fs.filter(x=>ids.includes(x.id)),freed=gone.reduce((n,x)=>n+x.size,0);STORE.files[pid]=fs.filter(x=>!ids.includes(x.id));
+  const row=(STORE.sum&&STORE.sum.projects||[]).find(x=>x.id===pid);if(row){gone.forEach(x=>{row.k[x.k]=Math.max(0,(row.k[x.k]||0)-x.size)});row.total=Math.max(0,row.total-freed);STORE.sum.total=Math.max(0,STORE.sum.total-freed)}return freed},
  setLine(p,l,st,x){x=x||{};const was=l.st;Object.assign(l,{st,cause:st==='wait'?x.cause:null,ref:st==='wait'?x.ref||null:null,note:st==='wait'?x.note||'':'',since:st==='wait'?0:null});
   if(x.ph!==undefined)l.ph=x.ph||null;
   if(st==='work'&&was!=='work')l.startOn=0;if(st==='done')l.doneOn=0;else l.doneOn=null},
@@ -277,14 +288,14 @@ const STR={
  c_wait:{en:'Waiting for you',gu:'તમારી રાહ જોઈ રહ્યું છે',hi:'आपकी प्रतीक्षा में'},c_dw:{en:'Your drawings',gu:'તમારા ડ્રોઇંગ',hi:'आपकी ड्रॉइंग'},c_none:{en:'Nothing needed from you right now.',gu:'અત્યારે તમારી પાસેથી કંઈ જોઈતું નથી.',hi:'अभी आपसे कुछ नहीं चाहिए।'},
  c_approve:{en:'Approve',gu:'મંજૂર કરો',hi:'मंज़ूर करें'},c_change:{en:'Ask for a change',gu:'ફેરફાર માટે કહો',hi:'बदलाव के लिए कहें'},c_approved:{en:'Approved by you',gu:'તમે મંજૂર કર્યું',hi:'आपने मंज़ूर किया'},c_note:{en:'What would you like changed?',gu:'શું ફેરફાર કરવો છે?',hi:'क्या बदलना चाहेंगे?'},
  before:{en:'Before',gu:'પહેલાં',hi:'पहले'},after:{en:'After',gu:'પછી',hi:'बाद में'},pt_photo:{en:'Photo',gu:'ફોટો',hi:'फ़ोटो'},pt_done:{en:'Mark as done',gu:'કામ પૂરું થયું',hi:'काम पूरा हुआ'},
- pt_proof:{en:'Add a photo of the finished work',gu:'પૂરા થયેલા કામનો ફોટો ઉમેરો',hi:'पूरे हुए काम की फ़ोटो जोड़ें'},pt_note:{en:'Note (optional)',gu:'નોંધ (જરૂરી નથી)',hi:'नोट (ज़रूरी नहीं)'},
+ pt_proof:{en:'Add a photo or video of the finished work',gu:'પૂરા થયેલા કામનો ફોટો કે વીડિયો ઉમેરો',hi:'पूरे हुए काम की फ़ोटो या वीडियो जोड़ें'},pt_note:{en:'Note (optional)',gu:'નોંધ (જરૂરી નથી)',hi:'नोट (ज़रूरी नहीं)'},
  pt_chg:{en:'Revert asks for a change',gu:'Revert એ ફેરફાર માંગ્યો છે',hi:'Revert ने बदलाव माँगा है'},pt_wait:{en:'Sent to Revert. They will check the photo.',gu:'Revert ને મોકલાયું. તેઓ ફોટો તપાસશે.',hi:'Revert को भेजा गया। वे फ़ोटो जाँचेंगे।'},
  pt_waitl:{en:'Waiting for Revert to check',gu:'Revert ની તપાસ બાકી',hi:'Revert की जाँच बाकी'},pt_again:{en:'Mark as done again',gu:'ફરી પૂર્ણ તરીકે નોંધો',hi:'फिर से पूरा दर्ज करें'},pt_sentp:{en:'sent',gu:'મોકલાયું',hi:'भेजा गया'},
  pt_sent:{en:'Marked done. Revert will have a look.',gu:'પૂર્ણ તરીકે નોંધાયું. Revert જોઈ લેશે.',hi:'पूरा दर्ज हुआ। Revert देख लेगा।'},pt_closed:{en:'Done recently',gu:'હાલમાં પૂરા થયેલા',hi:'हाल में पूरे हुए'},
  pt_room:{en:'Room',gu:'રૂમ',hi:'कमरा'},pt_site:{en:'Whole site',gu:'આખી સાઇટ',hi:'पूरी साइट'},pt_from:{en:'From Revert',gu:'Revert તરફથી',hi:'Revert की ओर से'},pt_no:{en:'Point',gu:'મુદ્દો',hi:'बिंदु'},
  q_photo:{en:'Photo attached',gu:'ફોટો જોડાયો',hi:'फ़ोटो जुड़ी'},q_hint:{en:'Type here, or send a photo',gu:'અહીં લખો, અથવા ફોટો મોકલો',hi:'यहाँ लिखें, या फ़ोटो भेजें'},q_only:{en:'Photo',gu:'ફોટો',hi:'फ़ोटो'},
  pm_title:{en:'Conversation',gu:'વાતચીત',hi:'बातचीत'},pm_none:{en:'No message yet. Write, send a photo or a voice note.',gu:'હજુ કોઈ સંદેશ નથી. લખો, ફોટો કે વોઇસ નોટ મોકલો.',hi:'अभी कोई संदेश नहीं। लिखें, फ़ोटो या वॉइस नोट भेजें।'},
- pm_type:{en:'Write a message',gu:'સંદેશ લખો',hi:'संदेश लिखें'},pm_send:{en:'Send',gu:'મોકલો',hi:'भेजें'},pm_voice:{en:'Voice note',gu:'વોઇસ નોટ',hi:'वॉइस नोट'},pm_photo:{en:'Photo',gu:'ફોટો',hi:'फ़ोटो'},
+ pm_type:{en:'Write a message',gu:'સંદેશ લખો',hi:'संदेश लिखें'},pm_send:{en:'Send',gu:'મોકલો',hi:'भेजें'},pm_voice:{en:'Voice note',gu:'વોઇસ નોટ',hi:'वॉइस नोट'},pm_photo:{en:'Photo or video',gu:'ફોટો કે વીડિયો',hi:'फ़ोटो या वीडियो'},pm_gone:{en:'removed to save space',gu:'જગ્યા બચાવવા કાઢી નાખ્યું',hi:'जगह बचाने के लिए हटाया'},pm_vid:{en:'Video',gu:'વીડિયો',hi:'वीडियो'},pm_sending:{en:'sending…',gu:'મોકલાય છે…',hi:'भेजा जा रहा है…'},
  pm_rec:{en:'Recording…',gu:'રેકોર્ડ થાય છે…',hi:'रिकॉर्ड हो रहा है…'},pm_cancel:{en:'Cancel',gu:'રદ કરો',hi:'रद्द करें'},pm_nomic:{en:'This device cannot record here.',gu:'આ ફોન અહીં રેકોર્ડ કરી શકતો નથી.',hi:'यह फ़ोन यहाँ रिकॉर्ड नहीं कर सकता।'},
  pm_denied:{en:'Allow the microphone to send a voice note.',gu:'વોઇસ નોટ માટે માઇક્રોફોનની પરવાનગી આપો.',hi:'वॉइस नोट के लिए माइक्रोफ़ोन की अनुमति दें।'},pm_empty:{en:'Write something, or add a photo.',gu:'કંઈક લખો અથવા ફોટો ઉમેરો.',hi:'कुछ लिखें या फ़ोटो जोड़ें।'},
  c_look:{en:'Please have a look',gu:'કૃપા કરીને જુઓ',hi:'कृपया देखें'},c_done:{en:'Mark as done',gu:'થઈ ગયું',hi:'हो गया'},c_hi:{en:'Welcome',gu:'સ્વાગત છે',hi:'स्वागत है'},c_sub:{en:'Your home, one step at a time.',gu:'તમારું ઘર, એક એક પગલે.',hi:'आपका घर, एक-एक क़दम।'}};

@@ -41,7 +41,7 @@ function remapUI(){const d=UI.devs.desk;['drawer','vid'].forEach(k=>{if(LIVE.ids
  if(d.ob&&d.ob.tr)Object.keys(d.ob.tr).forEach(k=>{const n=LIVE.ids[k];if(n&&n!==k&&!d.ob.tr[n]){d.ob.tr[n]=d.ob.tr[k];delete d.ob.tr[k]}});if(d.sheet)Object.keys(d.sheet).forEach(k=>{if(LIVE.ids[d.sheet[k]])d.sheet[k]=LIVE.ids[d.sheet[k]]})}
 function sync(name,args,tmp){LIVE.queue.push({name,args,tmp});pump()}
 async function pump(){if(LIVE.busy)return;LIVE.busy=true;document.documentElement.dataset.sync='1';let failed=null;
- while(LIVE.queue.length){const o=LIVE.queue.shift();try{const r=await rpc('op',[o.name,mapIds(o.args)]);if(o.tmp&&r&&r.id)LIVE.ids[o.tmp]=r.id}catch(e){failed=e;LIVE.queue.length=0}}
+ while(LIVE.queue.length){const o=LIVE.queue.shift();try{const r=await rpc('op',[o.name,withMedia(mapIds(o.args))]);if(o.tmp&&r&&r.id)LIVE.ids[o.tmp]=r.id}catch(e){failed=e;LIVE.queue.length=0}}
  try{applySnapshot(await rpc('snapshot'));remapUI()}catch(e){failed=failed||e}
  LIVE.busy=false;delete document.documentElement.dataset.sync;
  if(failed&&failed.message!=='session')toast(failed.message,'bad');
@@ -64,12 +64,32 @@ wrapOP('ask',(r,d,by,byName,text,photo,via)=>sync('ask',{drawing:d.id,by,name:by
 wrapOP('say',(r,d,by,text)=>sync('say',{drawing:d.id,to:by,text},d.q[d.q.length-1].id));
 
 /* points and MOM */
-const takeImg=(...keys)=>{for(const k of keys){const g=LIVE.img[k];if(g){delete LIVE.img[k];return g.b64}}return ''};
+const takeImg=(...keys)=>{for(const k of keys){const g=LIVE.img[k];if(g){delete LIVE.img[k];return g.vid?{__media:{b64:g.b64,poster:g.poster||'',orig:g.orig||0}}:g.b64}}return ''};
+/* a video travels with its poster and its size: key, key_poster, key_orig */
+const withMedia=v=>{if(!v||typeof v!=='object'||Array.isArray(v))return v;const o={};Object.keys(v).forEach(k=>{const x=v[k];
+ if(x&&typeof x==='object'&&x.__media){o[k]=x.__media.b64;o[k+'_poster']=x.__media.poster;o[k+'_orig']=x.__media.orig}else o[k]=withMedia(x)});return o};
 wrapOP('addPoint',(x,o)=>sync('add_point',{pid:o.pid,vid:o.vid||'',kind:o.kind,party:o.party||'',text:o.text,e:o.e||'',t:o.t||'',due:o.due==null?null:+o.due,photo:o.photo?takeImg('m_photo','rp_photo'):''},x.id));
 /* the conversation on a point: a line, a photo, a voice note (30 Nov 2026) */
 wrapOP('pointSay',(m,x,o)=>sync('point_say',{point:x.id,text:o.text||'',kind:o.k,secs:o.secs||0,
- file:o.k==='photo'?takeImg('pm_photo'):o.k==='voice'?o.voice.b64:'',mime:o.k==='voice'?o.voice.mime:''}));
-pmUrl=function(m,size){if(m.url)return m.url;const id=digits(m.id);if(!id||id.length>=12)return '';return `/rvt/desk/pmsg/${id}/file${size?'?size='+size:''}`};
+ file:o.k==='photo'||o.k==='video'?takeImg('pm_photo'):o.k==='voice'?o.voice.b64:'',mime:o.k==='voice'?o.voice.mime:o.k==='video'?'video/mp4':''}));
+pmUrl=function(m,size){if(size==='poster'){if(m.thumb)return m.thumb;const pid=digits(m.id);return m.poster&&pid&&pid.length<12?`/rvt/desk/pmsg/${pid}/file?poster=1`:''}if(m.url)return m.url;if(m.file===false)return '';const id=digits(m.id);if(!id||id.length>=12)return '';return `/rvt/desk/pmsg/${id}/file${size?'?size='+size:''}`};
+/* Storage (owners and principal consultants): the sizes come from the server when it is opened */
+STORE_LOAD=function(pid){const bad=e=>{if(e.message!=='session')toast(e.message,'bad')};
+ if(pid)rpc('op',['storage_files',{project:pid}]).then(r=>{STORE.files[pid]=r.files;render()}).catch(bad);
+ else rpc('op',['storage',{}]).then(r=>{STORE.sum=r;render()}).catch(bad)};
+const storageNav0=A.nav;A.nav=function(v){const r=storageNav0.apply(A,arguments);if(v==='storage'){STORE.sum=null;STORE_LOAD()}return r};
+const storageOpen0=A.storageopen;A.storageopen=function(v){const r=storageOpen0.apply(A,arguments);delete STORE.files[+v];STORE_LOAD(+v);return r};
+const storageFree0=OP.storageFree;OP.storageFree=function(pid,ids){const freed=storageFree0.apply(OP,arguments),again=()=>{STORE.sum=null;delete STORE.files[pid];STORE_LOAD();STORE_LOAD(pid)};
+ rpc('op',['storage_free',{project:pid,ids}]).then(again).catch(e=>{toast(e.message,'bad');again()});return freed};
+/* one tap on a video: it plays full screen at once in the browser; Esc (or back) returns to the page */
+function playFull(src,poster){const vd=document.createElement('video');vd.className='vfull';vd.src=src;vd.controls=true;vd.autoplay=true;vd.playsInline=true;
+ if(poster)vd.poster=poster;document.body.appendChild(vd);
+ const close=()=>{vd.pause();vd.remove();document.removeEventListener('fullscreenchange',left);document.removeEventListener('keydown',key)},
+  left=()=>{if(!document.fullscreenElement)close()},key=e=>{if(e.key==='Escape'&&!document.fullscreenElement)close()};
+ document.addEventListener('keydown',key);vd.addEventListener('click',e=>{if(!document.fullscreenElement&&e.target===vd&&vd.paused)close()});
+ const full=vd.requestFullscreen&&vd.requestFullscreen();if(full&&full.then)full.then(()=>document.addEventListener('fullscreenchange',left)).catch(()=>{});
+ vd.play().catch(()=>{})}
+A.vplay=function(v){const [k,pt,id]=String(v).split('|'),x=ptOf(pt),m=x&&(x.msgs||[]).find(y=>y.id===id);if(!m||!pmUrl(m))return;playFull(pmUrl(m),m.poster?pmUrl(m,'poster'):'')};
 /* phases of a trade's work, and a finished site */
 wrapOP('addPhase',(ph,t,n)=>sync('add_phase',{trade:t,name:n}));
 wrapOP('delPhase',(r,t,id)=>sync('del_phase',{phase:id}));
@@ -126,19 +146,34 @@ wrapA('newrev',v=>sync('new_revision',{drawing:v}));
 /* MOM: a visit is started on the server; a photo is a real photo; the PDF is the real PDF */
 const startmom0=A.startmom;A.startmom=function(v,el,dev){const had=new Set(DB.visits.map(x=>x.id));startmom0.call(A,v,el,dev);const nv=DB.visits.find(x=>!had.has(x.id));if(nv)sync('start_visit',{project:nv.pid},nv.id)};
 wrapA('finishvisit',v=>sync('finish_visit',{visit:v}));
-const FILE_TOGS={m_photo:'image/*',pm_photo:'image/*',rp_photo:'image/*',cp_photo:'image/*',ub_doc:'image/*,application/pdf',py_proof:'image/*,application/pdf'};
+const FILE_TOGS={m_photo:'image/*,video/*',pm_photo:'image/*,video/*',rp_photo:'image/*,video/*',cp_photo:'image/*,video/*',ub_doc:'image/*,application/pdf',py_proof:'image/*,application/pdf'};
 const tog0=A.tog;A.tog=function(v,el,dev){const accept=FILE_TOGS[v];if(!accept)return tog0.call(A,v,el,dev);
  if(dev.f[v]&&LIVE.img[v]){dev.f[v]=false;dropImg(v);return}
- dev.f[v]=false;pickFile(accept,12e6,'That file is larger than 12 MB.',(file,b64)=>{dropImg(v);LIVE.img[v]={b64,name:file.name,url:/^image\//.test(file.type)?URL.createObjectURL(file):''};dev.f[v]=true;render()})};
+ /* a video from the desk goes as it is (the phone app makes videos smaller before sending them) */
+ const vids=/video/.test(accept),max=vids?25e6:12e6,big=vids?'That file is larger than 25 MB. Send a long video from the phone app, which makes it smaller.':'That file is larger than 12 MB.';
+ dev.f[v]=false;pickFile(accept,max,big,(file,b64)=>{const vid=/^video\//.test(file.type);if(!vid&&file.size>12e6){toast('That photo is larger than 12 MB.','wait');return render()}
+  dropImg(v);const g=LIVE.img[v]={b64,name:file.name,vid,orig:file.size,url:/^(image|video)\//.test(file.type)?URL.createObjectURL(file):''};dev.f[v]=true;render();
+  if(vid)posterOf(g.url).then(([poster,secs])=>{if(LIVE.img[v]===g){g.poster=poster;g.secs=secs;render()}})})};
+/* the first frame of a video, small, as a JPEG (the poster shown before it plays), and its length */
+function posterOf(url){return new Promise(done=>{const vd=document.createElement('video');vd.muted=true;vd.playsInline=true;vd.preload='auto';vd.src=url;
+ const fail=()=>done(['',0]);vd.onerror=fail;vd.onloadeddata=()=>{vd.currentTime=Math.min(0.5,(vd.duration||1)/4)};
+ vd.onseeked=()=>{try{const k=Math.min(1,480/Math.max(vd.videoWidth,vd.videoHeight)),c=document.createElement('canvas');c.width=Math.round(vd.videoWidth*k);c.height=Math.round(vd.videoHeight*k);
+  c.getContext('2d').drawImage(vd,0,0,c.width,c.height);done([c.toDataURL('image/jpeg',.72).split(',')[1],Math.floor(vd.duration||0)])}catch(e){fail()}};setTimeout(fail,8000)})}
 /* the photo just chosen shows on its button, from the file itself */
 const dropImg=k=>{const g=LIVE.img[k];if(g&&g.url)try{URL.revokeObjectURL(g.url)}catch(e){}delete LIVE.img[k]};
-pickedImg=function(k){const g=LIVE.img[k];return g&&g.url?g.url:''};
+pickedImg=function(k){const g=LIVE.img[k];return g&&g.vid?(g.poster?'data:image/jpeg;base64,'+g.poster:''):g&&g.url?g.url:''};
+pickedVid=function(k){return !!(LIVE.img[k]&&LIVE.img[k].vid)};
+pickedTag=function(k){const g=LIVE.img[k];if(!g||!g.url)return '';return g.vid?`<span class="vthumb">${g.poster?`<img alt="" src="data:image/jpeg;base64,${g.poster}">`:`<video muted playsinline preload="metadata" src="${g.url}"></video>`}${ic('play')}</span>`:`<img alt="" src="${g.url}">`};
+/* a stored photo may be a video (30 Nov 2026): it shows a play mark and plays where a photo opens */
+const isVid=(kind,x,after)=>kind==='point'?!!(after?x.cvid:x.pvid):!!(x&&x.vid);
 wrapA('billto',v=>{const [id,to]=v.split('|');sync('bill_to',{bill:id,to})});
 /* a bill's document is the file that was uploaded, or nothing: never a made-up file name */
 const bill0=SHEETS.bill;SHEETS.bill=function(dev,s){const o=bill0(dev,s),b=billOf(s.id),id=String(b.id).replace(/\D/g,'');
  o.body=o.body.replace(/<div class="docrow">[^]*?<\/div>/,b.doc&&+id<9e6?`<a class="docrow" href="/rvt/desk/bill/${id}/document" target="_blank" rel="noopener">${ic('file')}<span><b>${b.doc==='pdf'?'PDF':'Photo'} of the bill</b> · open</span></a>`:'');return o};
 const digits=v=>String(v==null?'':v).replace(/\D/g,'');
 phOf=function(kind,x,after){const id=digits(x.id);if(!id||+id>=LOCAL0)return `<span class="ph ${after?'aft':''}"></span>`;
+ if(isVid(kind,x,after)){const pst=kind==='point'?(after?x.cvp:x.pvp):x.vp,secs=kind==='point'?(after?x.cvs:x.pvs):x.vs,src=pst?`/rvt/desk/${kind}/${id}/photo?poster=1${after?'&close=1':''}&v=${x.pv||0}`:'';
+  return `<span class="ph real vid ${after?'aft':''}" role="button" tabindex="0" data-a="photo" data-v="${kind}|${x.id}${after?'|1':''}" aria-label="Video: play" ${src?`style="background-image:url(${src})"`:''}>${ic('play')}${secs?`<i class="vdur">${secsTxt(secs)}</i>`:''}</span>`}
  const q=(after?'&close=1':'')+'&v='+(x.pv||0),cap=(x.text||'')+(kind==='point'&&x.photo&&x.cphoto?(after?' · after':' · before'):'');
  /* data-big and data-cap: the larger picture and its line, shown while the pointer rests on the small one (photoHover below) */
  return `<span class="ph real ${after?'aft':''}" role="button" tabindex="0" data-a="photo" data-v="${kind}|${x.id}${after?'|1':''}" data-big="/rvt/desk/${kind}/${id}/photo?size=view${q}" data-cap="${esc(cap)}" aria-label="${after?'Photo after: open':'Photo: open'}" style="background-image:url(/rvt/desk/${kind}/${id}/photo?size=thumb${q})"></span>`};
@@ -160,10 +195,18 @@ const photoHover=(()=>{let box=null,cur=null;const hide=()=>{cur=null;if(box)box
 /* a redraw takes the small photo away from under the pointer: the large one goes with it */
 const renderD=render;render=function(){photoHover.hide();renderD()};
 ptPhoto=function(x,after){const id=digits(x.id);if(!id||+id>=LOCAL0)return `<span class="ph full ${after?'aft':''}"></span>`;
+ if(isVid('point',x,after)){const pst=after?x.cvp:x.pvp;return vidTile(pst?`/rvt/desk/point/${id}/photo?poster=1${after?'&close=1':''}&v=${x.pv||0}`:'',after?x.cvs:x.pvs,0,`data-a="photo" data-v="point|${x.id}|${after?1:0}"`,'big')}
  return `<img class="phv" alt="${after?'After':'Photo'}" role="button" tabindex="0" data-a="photo" data-v="point|${x.id}|${after?1:0}" src="/rvt/desk/point/${id}/photo?size=view${after?'&close=1':''}&v=${x.pv||0}">`};
 A.photo=function(v,el,dev){const [a,b,c]=String(v).split('|'),s=b?{kind:a,id:b,close:c==='1'}:{kind:'point',id:a};s.back=dev.sheet&&dev.sheet.k!=='photo'?dev.sheet:null;openSheet(dev,'photo',s)};
+/* a video among the photos plays full screen at once */
+const photoVid0=A.photo;A.photo=function(v,el,dev){const [a,b,c]=String(v).split('|'),kind=b?a:'point',id=b||a,close=c==='1',x=kind==='point'?ptOf(id):null,
+ q=kind==='question'?(DB.drawings.flatMap(d=>d.q).find(y=>String(y.id)===String(id))||{}):null;
+ if(x?isVid('point',x,close):!!(q&&q.vid)){const base=`/rvt/desk/${kind}/${digits(id)}/photo?${close?'close=1&':''}v=${x?x.pv||0:0}`,pst=x?(close?x.cvp:x.pvp):q.vp;return playFull(base,pst?base+'&poster=1':'')}
+ return photoVid0.apply(A,arguments)};
 SHEETS.photo=function(dev,s){const x=s.kind==='point'?ptOf(s.id):null;return {title:x?(x.cphoto?(s.close?'After':'Before'):'Photo')+' · point '+x.n:'Photo sent with the question',sub:x?x.text:'',wide:true,
- body:`<div class="phw"><img class="phv" alt="Photo" src="/rvt/desk/${s.kind==='question'?'question':'point'}/${digits(s.id)}/photo?size=view${s.close?'&close=1':''}${x?'&v='+(x.pv||0):''}"></div>`,foot:Bt(s.back?'Back':'Close','close',null,'ghost')}};
+ body:(()=>{const q=s.kind==='question'?(DB.drawings.flatMap(d=>d.q).find(y=>String(y.id)===String(s.id))||{}):null,vid=x?isVid('point',x,s.close):!!(q&&q.vid),src=`/rvt/desk/${s.kind==='question'?'question':'point'}/${digits(s.id)}/photo?${vid?'':'size=view&'}${s.close?'close=1&':''}${x?'v='+(x.pv||0):''}`;
+  const pst=x?(s.close?x.cvp:x.pvp):!!(q&&q.vp),poster=pst?src.replace('photo?','photo?poster=1&'):'';
+  return vid?`<div class="vpw"><video class="vpv" controls autoplay playsinline ${poster?`poster="${poster}"`:''} src="${src}"></video></div>`:`<div class="phw"><img class="phv" alt="Photo" src="${src}"></div>`})(),foot:Bt(s.back?'Back':'Close','close',null,'ghost')}};
 SHEETS.pdf=function(dev,s){return {title:s.kind==='open'?'Open points PDF':'MOM PDF',sub:s.kind==='points'?'The points of the project, as chosen. Save or print it from the bar above the page.':'What the party receives on WhatsApp',wide:true,
  body:`<div class="pdfw"><iframe class="pdfv" title="PDF" src="/rvt/desk/mom/pdf?kind=${encodeURIComponent(s.kind)}&a=${encodeURIComponent(s.a||'')}&b=${encodeURIComponent(s.b||'all')}&v=${encodeURIComponent(s.v||'')}&st=${encodeURIComponent(s.st||'open')}#view=FitH"></iframe></div>`,foot:Bt('Close','close',null,'ghost')}};
 /* Setup › Earlier MOM: the real verification report of the move, read when the tab is opened */

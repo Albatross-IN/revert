@@ -4,6 +4,8 @@ from datetime import timedelta
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
+from odoo.addons.rvt_base.photos import video_seconds, video_type
+
 DRAWING_STATES = [
     ("to_draw", "To draw"),
     ("in_progress", "In progress"),
@@ -439,7 +441,20 @@ class RvtDrawingQuestion(models.Model):
              "it asks nothing, so it never waits for an answer.")
     text = fields.Text(required=True)
     photo = fields.Binary(attachment=True)
+    photo_video = fields.Char(string="Photo is a video", copy=False)
+    photo_poster = fields.Binary(attachment=True, copy=False)
+    photo_seconds = fields.Integer(copy=False)
+    photo_original_size = fields.Integer(copy=False)
     asked_on = fields.Datetime(default=fields.Datetime.now, required=True)
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            if "photo" in vals:
+                vals["photo_video"] = video_type(vals["photo"]) or False
+                vals["photo_seconds"] = video_seconds(vals["photo"]) if vals["photo_video"] else 0
+        return super().create(vals_list)
+
     answer = fields.Text()
     answered_by_id = fields.Many2one("res.users", string="Answered by")
     answered_on = fields.Datetime()

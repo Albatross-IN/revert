@@ -78,13 +78,20 @@ const A={
  pmsend(v,el,dev){const x=ptOf(v),f=dev.f,L=dev.id==='agency'?UI.lang.agency:'en',text=(f.pm_text||'').trim(),photo=!!f.pm_photo;if(!x)return;
   if(!text&&!photo)return toast(tr('pm_empty',L),'wait');
   const ag=dev.id==='agency',by=ag?UI.agency:UI.user,byName=ag?((agOf(UI.agency).people||[])[0]||{n:agN(UI.agency)}).n:(me().full||me().n);
-  OP.pointSay(x,{k:photo?'photo':'text',text,by,byName,url:photo?pickedImg('pm_photo'):''});f.pm_text='';f.pm_photo=false},
+  const vid=photo&&pickedVid('pm_photo');OP.pointSay(x,{k:photo?(vid?'video':'photo'):'text',text,by,byName,url:photo&&!vid?pickedImg('pm_photo'):'',thumb:vid?pickedImg('pm_photo'):''});f.pm_text='';f.pm_photo=false},
  voicestart(v,el,dev){const x=ptOf(v),L=dev.id==='agency'?UI.lang.agency:'en';if(!x)return;VOICE.start(x.id,()=>render(),code=>toast(tr('pm_'+code,L),'wait'))},
  voicestop(v,el,dev){const x=ptOf(v);if(!x)return;const ag=dev.id==='agency',by=ag?UI.agency:UI.user,byName=ag?((agOf(UI.agency).people||[])[0]||{n:agN(UI.agency)}).n:(me().full||me().n);
   VOICE.stop(clip=>{OP.pointSay(x,{k:'voice',text:'',by,byName,secs:clip.secs,url:clip.url,voice:clip});render()})},
  voicecancel(v,el,dev){VOICE.stop(null)},
+ vplay(v,el,dev){const [k,pt,id]=String(v).split('|'),x=ptOf(pt),m=x&&(x.msgs||[]).find(y=>y.id===id);if(!m)return;openSheet(dev,'vplay',{src:pmUrl(m),poster:m.poster?pmUrl(m,'poster'):'',title:esc(m.byName||''),sub:(m.secs?secsTxt(m.secs)+' · ':'')+(m.on?fd(m.on)+' · ':'')+(m.at||''),back:dev.sheet&&dev.sheet.k!=='vplay'?dev.sheet:null})},
  pmview(v,el,dev){const [pt,id]=v.split('|');openSheet(dev,'pmphoto',{pt,id,back:dev.sheet&&dev.sheet.k!=='pmphoto'?dev.sheet:null})},
  stagepick(v,el,dev){const f=dev.f;f.c_ph=v;if(f.c_st!=='work'&&f.c_st!=='wait')f.c_st='work'},
+ /* Storage */
+ storageopen(v,el,dev){dev.stp=String(v)},
+ storageload(v,el,dev){STORE.sum=null;STORE.files={};if(STORE_LOAD){STORE_LOAD();if(dev.stp)STORE_LOAD(+dev.stp)}},
+ storageall(v,el,dev){const fs=(STORE.files[+dev.stp]||[]).filter(x=>x.k===v),all=fs.every(x=>dev.f['st_'+x.id]);fs.forEach(x=>{dev.f['st_'+x.id]=!all})},
+ storagedel(v,el,dev){const fs=(STORE.files[+v]||[]).filter(x=>dev.f['st_'+x.id]);if(!fs.length)return toast('Choose the files to remove.','wait');openSheet(dev,'storagedel',{pid:+v})},
+ dostoragedel(v,el,dev){const pid=+v,ids=(STORE.files[pid]||[]).filter(x=>dev.f['st_'+x.id]).map(x=>x.id);ids.forEach(id=>{delete dev.f['st_'+id]});const freed=OP.storageFree(pid,ids);dev.sheet=null;toast(`${plural(ids.length,'file')} removed · ${mb(freed)} freed.`)},
  /* a finished site, and one opened again */
  sitedone(v,el,dev){openSheet(dev,'sitedone',{id:+v})},
  dositedone(v,el,dev){const p=pOf(v);OP.complete(p,true);dev.sheet=null;if(dev.phone&&dev.stack.length>1)dev.stack.pop();else dev.pid=null;toast(`${p.name} is completed. It is under Completed on Projects.`)},

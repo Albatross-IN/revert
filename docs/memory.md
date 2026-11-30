@@ -207,6 +207,9 @@ Written questionnaire answers: none yet (expected back as an md file). Copy answ
 - **Seed data is `noupdate`: renaming a shipped room type or trade needs a migration** (2026-11-30). The data files only create records that are new; `rvt_base/migrations/20.0.1.6.0/post-migrate.py` renames only names still as shipped and only adds trades to room types, so what the office changed in Setup stays.
 - **A browser test that opens the calendar fails at the end of a month** (found 30 Nov 2026): a new point's default date is a few days ahead, so the calendar opens on next month, where today is not marked. The tour now steps back one month first.
 - **A voice note is recorded by the web view itself** (MediaRecorder): the Android app needs RECORD_AUDIO, a runtime prompt (permission_handler) and `WebViewController(onPermissionRequest:)` granting the microphone; the desk needs https (live site, ngrok).
+- **A desk adapter override must come after what it overrides in `live.js`** (30 Nov 2026): `wrapA` is defined well down the file, so calling it earlier stops the whole desk at load ("Cannot access 'wrapA' before initialization"), and an `A.photo=` override written before the file's own `A.photo=` is silently replaced. The browser tests catch the first; check the order for the second.
+- **Video plugins on the app:** `video_compress` 3.1.4 and `camera` 0.12.2 build with AGP 9.1; `permission_handler` 13 needs compileSdk 37 (pinned to 12). MediaCodec writes the MP4 header at the end, so a video is fetched whole before it plays; keep videos small.
+- **Two weights of a variable font collapse in a PDF** when the cut instances keep one internal name: give each its own (name IDs 1/4/6).
 
 ## 7. Glossary
 | Term | Meaning |

@@ -37,6 +37,9 @@ class RvtDesk(models.AbstractModel):
             "t": point.trade_id.code or None,
             "dwg": "d%s" % point.drawing_id.id if point.drawing_id else None,
             "photo": point.has_photo, "pv": point.photo_version, "due": off(point.due_date),
+            "pvid": bool(point.photo_video), "cvid": bool(point.close_photo_video),
+            "pvs": point.photo_seconds, "cvs": point.close_photo_seconds,
+            "pvp": bool(point.photo_video and point.photo_poster), "cvp": bool(point.close_photo_video and point.close_photo_poster),
             "st": point.state, "closedBy": "s%s" % point.closed_by_id.id if point.closed_by_id else None,
             "doneBy": point.closed_by_partner_id.name or None,
             "on": off(self.env["rvt.config"].to_date(point.raised_on)) if point.raised_on else None,
@@ -61,7 +64,8 @@ class RvtDesk(models.AbstractModel):
             "by": "s%s" % message.user_id.id if message.user_id else "a%s" % message.partner_id.commercial_partner_id.id,
             "byName": message.user_id.name or message.partner_id.name or "",
             "on": off(local), "at": stamp.strftime("%H:%M") if stamp else "", "ts": int(moment.timestamp()) if moment else 0,
-            "secs": message.seconds, "file": bool(message.file),
+            "secs": message.seconds, "file": bool(message.file), "poster": bool(message.poster),
+            "size": message.size if message.file else 0, "orig": message.original_size,
         }
 
     def _snapshot_extra(self, data, projects, off, today):
@@ -136,6 +140,7 @@ class RvtDesk(models.AbstractModel):
             "for_kind": kind, "entity_id": _num(a.get("e")), "drawing_id": _num(a.get("dwg")),
             "due_date": today + timedelta(days=int(a["due"])) if a.get("due") not in (None, "") else False,
             "photo": a.get("photo") or False,
+            "photo_poster": a.get("photo_poster") or False, "photo_original_size": int(a.get("photo_orig") or 0),
             # given by a phone that wrote the point without network: the same point sent twice is created once
             "client_uid": a.get("client_uid") or False,
         }
@@ -157,11 +162,16 @@ class RvtDesk(models.AbstractModel):
         kind = a.get("kind") or "text"
         message = self._point(a.get("point")).rvt_say(
             text=a.get("text"), kind=kind, data=a.get("file") or a.get("photo") or None,
-            mimetype=a.get("mime") or ("image/jpeg" if kind == "photo" else None), seconds=a.get("secs") or 0)
+            mimetype=a.get("mime") or ("image/jpeg" if kind == "photo" else None), seconds=a.get("secs") or 0,
+            poster=a.get("file_poster") or None, original_size=a.get("file_orig") or 0)
         return {"id": "pm%s" % message.id}
 
     def _op_close_point(self, a):
-        self._point(a.get("point")).action_close(a.get("note"), a.get("photo") or None)
+        point = self._point(a.get("point"))
+        point.action_close(a.get("note"), a.get("photo") or None)
+        if a.get("photo") and point.sudo().close_photo_video:
+            point.sudo().write({"close_photo_poster": a.get("photo_poster") or False,
+                                "close_photo_original_size": int(a.get("photo_orig") or 0)})
 
     def _op_confirm_point(self, a):
         self._point(a.get("point")).action_confirm()

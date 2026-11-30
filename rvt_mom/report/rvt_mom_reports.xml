@@ -74,6 +74,7 @@
                                             <td><span>After</span><img t-att-src="row['after']" alt="After"/></td>
                                         </tr></table>
                                         <img t-elif="row['photo']" class="rvm-ph" t-att-src="row['photo']" alt="Photo"/>
+                                        <span t-if="row.get('video')" class="rvm-check"> ▶ Video: see it in the Revert app</span>
                                     </td>
                                     <td t-out="row['party']"/>
                                     <td t-out="row['area']"/>

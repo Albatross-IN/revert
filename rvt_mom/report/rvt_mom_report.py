@@ -31,9 +31,11 @@ class RvtPointRows(models.AbstractModel):
             # sent back by the office: the party reads what has to change
             "change": p.change_note or "" if p.state == "open" and p.review_state == "change" else "",
             "to_check": p.state == "open" and p.review_state == "to_check",
-            "photo": _photo_uri(p.photo) if p.has_photo else False,
+            "photo": _photo_uri(p.photo) if p.has_photo and not p.photo_video else False,
             # a closed point shows what it looked like before and after
-            "after": _photo_uri(p.close_photo) if p.state == "closed" and p.has_close_photo else False,
+            "after": _photo_uri(p.close_photo) if p.state == "closed" and p.has_close_photo and not p.close_photo_video else False,
+            # a video cannot be printed: the line says there is one, to be seen in the app
+            "video": bool(p.has_photo and p.photo_video) or bool(p.state == "closed" and p.close_photo_video),
             "visit": p.visit_id.number or "",
         } for p in points]
 
