@@ -217,6 +217,12 @@ Written questionnaire answers: none yet (expected back as an md file). Copy answ
   and `_forget` of `rvt_api/models/rvt_notify.py` patched. (4) Android shows no notification while the app is on screen; the
   app turns it into a line itself. (5) The app says its address at every start: write the device row only when it changes
   (the row is also touched by requests, and two writes at once log a serialisation error).
+- **Store reviewers (30 Nov 2026).** The staff snapshot sends EVERY agency with its people's phone numbers, the whole
+  team with logins, and the last 150 message rows (sign-in codes among them, they have no project) to any staff user,
+  even one limited to one project. A store reviewer's login is listed in `rvt.review_logins`: it gets only its own
+  projects' agencies, team and messages. The review project is made by `tools/ops/play_review/demo_site.py`
+  (invented, no phone numbers anywhere; the reviewer is its whole team, so nothing reaches a real person) and archived
+  by `remove_demo_site.py`. Onboarding always fills in a real principal: the script replaces it with the reviewer.
 
 ## 7. Glossary
 | Term | Meaning |
