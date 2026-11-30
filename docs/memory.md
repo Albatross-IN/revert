@@ -210,6 +210,13 @@ Written questionnaire answers: none yet (expected back as an md file). Copy answ
 - **A desk adapter override must come after what it overrides in `live.js`** (30 Nov 2026): `wrapA` is defined well down the file, so calling it earlier stops the whole desk at load ("Cannot access 'wrapA' before initialization"), and an `A.photo=` override written before the file's own `A.photo=` is silently replaced. The browser tests catch the first; check the order for the second.
 - **Video plugins on the app:** `video_compress` 3.1.4 and `camera` 0.12.2 build with AGP 9.1; `permission_handler` 13 needs compileSdk 37 (pinned to 12). MediaCodec writes the MP4 header at the end, so a video is fetched whole before it plays; keep videos small.
 - **Two weights of a variable font collapse in a PDF** when the cut instances keep one internal name: give each its own (name IDs 1/4/6).
+- **Notifications (30 Nov 2026).** (1) A test copy of the live database carries the live phones' push addresses and, once set,
+  the key's parameter: it pushes only to people whose mobile is a test number. (2) `toast()` of the screens only sets the line:
+  call `render()` after it, or it shows at the next redraw (a quiet reload that finds nothing new never redraws).
+  (3) Pushes leave on `cr.postcommit` in a thread; a test runs `self.env.cr.postcommit.run()` with `fcm_send`, `_background`
+  and `_forget` of `rvt_api/models/rvt_notify.py` patched. (4) Android shows no notification while the app is on screen; the
+  app turns it into a line itself. (5) The app says its address at every start: write the device row only when it changes
+  (the row is also touched by requests, and two writes at once log a serialisation error).
 
 ## 7. Glossary
 | Term | Meaning |

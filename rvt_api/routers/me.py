@@ -33,6 +33,7 @@ class PushToken(BaseModel):
 def me(who: Annotated[Caller, Depends(caller)]):
     data = who.user.rvt_api_me()
     data["link_project_id"] = who.project_id or None
+    data["push"] = {"on": who.env["rvt.notify"].push_on(), "this": bool(who.device.push_token)}
     data["devices"] = [{
         "id": d.id, "name": d.name or d.platform or "Phone", "platform": d.platform or "", "this": d == who.device,
         "last_seen": str(d.last_seen or ""),
@@ -65,12 +66,18 @@ def password(data: Password, who: Annotated[Caller, Depends(staff)]):
 
 @router.post("/me/device", summary="Where this device's notifications go")
 def device(data: PushToken, who: Annotated[Caller, Depends(caller)]):
-    vals = {"push_token": data.push_token or False}
-    for key in ("name", "platform", "app_version"):
-        if getattr(data, key):
-            vals[key] = getattr(data, key)
-    who.device.sudo().write(vals)
-    return {"ok": True}
+    vals = {key: getattr(data, key) for key in ("name", "platform", "app_version")
+            if getattr(data, key) and getattr(data, key) != who.device[key]}
+    if vals:
+        who.device.sudo().write(vals)
+    who.device._rvt_set_token(data.push_token)
+    # whether this server sends notifications at all (its Firebase key is set), for the profile page
+    return {"ok": True, "push": who.env["rvt.notify"].push_on(), "has_token": bool(who.device.push_token)}
+
+
+@router.post("/me/device/test", summary="A test notification to this phone")
+def device_test(who: Annotated[Caller, Depends(caller)]):
+    return who.env["rvt.notify"].push_test(who.device)
 
 
 @router.delete("/me/devices/{device_id}", summary="Sign another of one's devices out")

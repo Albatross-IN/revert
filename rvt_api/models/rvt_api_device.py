@@ -37,13 +37,26 @@ class RvtApiDevice(models.Model):
             "name": info.get("name") or False, "platform": info.get("platform") or False,
             "app_version": info.get("app_version") or False, "last_seen": fields.Datetime.now(), "active": True,
         }
-        if info.get("push_token"):
-            vals["push_token"] = info["push_token"]
         if device:
             device.write(dict(vals, epoch=device.epoch + 1))
         else:
             device = self.sudo().create(dict(vals, user_id=user.id, uid=uid))
+        if info.get("push_token"):
+            device._rvt_set_token(info["push_token"])
         return device
+
+    def _rvt_set_token(self, token):
+        """Where this phone's notifications go. One phone is one person: the last one who signed in on it,
+        so a phone handed on (or signed in again with another number) never shows the earlier person's news."""
+        self.ensure_one()
+        token = (token or "").strip() or False
+        if token:
+            others = self.sudo().with_context(active_test=False).search([("push_token", "=", token), ("id", "!=", self.id)])
+            if others:
+                others.write({"push_token": False})
+        # the app says it at every start: the row is written only when it changes (it is touched by every request)
+        if self.push_token != token:
+            self.sudo().write({"push_token": token})
 
     def _touch(self):
         """At most one write a quarter of an hour, so reading never fights over the row."""

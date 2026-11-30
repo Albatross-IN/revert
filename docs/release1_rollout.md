@@ -108,9 +108,11 @@ Run as on `deploy_production.md`: root on the server, `erp` owns the files.
    `SETUP.md`) as a system service of its own, bound to 127.0.0.1. Pair the dedicated number from
    the connector's settings. Send one test message to a staff phone. Only then switch
    `rvt.notify_sending_on` on in Setup.
-9. **Push notifications** (when a Firebase project exists): put the service account JSON into the
-   system parameter `rvt_api.fcm_service_account`. Without it everything works; phones simply get
-   no push, only WhatsApp and what the app shows when opened.
+9. **Push notifications** (done 30 Nov 2026, Firebase project `revert-architects`): the service-account
+   key is `/opt/erp/secrets/revert-fcm.json` (root:erp 640) and the system parameter
+   `rvt_api.fcm_service_account` names that file. They do not wait for WhatsApp. To stop them all
+   without removing the key: `rvt_api.push_on` = False. Without the key everything works; phones
+   simply get no notification, only what the app shows when opened.
 
 ## 4. Checks after the release
 
@@ -167,7 +169,7 @@ clients, one page each, in English, Gujarati and Hindi: `docs/guides/`.
 |---|---|
 | The dedicated WhatsApp number, paired; one real message checked on a phone | Revert + the releaser |
 | The app built for iPhone and tried on one | needs a Mac |
-| Push notifications | needs a Firebase project |
+| Push notifications | live on Android since 30 Nov 2026 (app 1.6.0); iPhone needs Apple's push key |
 | Release key for Android, the store listings | the account holder |
 | Gujarati and Hindi wording checked by a native reader | Revert |
 | `SWITCH_OFF` of the earlier MOM screens | after the owner's sign-off |

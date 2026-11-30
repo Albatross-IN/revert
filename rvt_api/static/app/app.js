@@ -1592,6 +1592,7 @@ Object.assign(STR,{
  n_pt:{en:'Points and site visits',gu:'મુદ્દા અને સાઇટ મુલાકાત',hi:'बिंदु और साइट विज़िट'},n_pt2:{en:'A point is written for you or confirmed',gu:'તમારા માટે મુદ્દો લખાય કે કન્ફર્મ થાય',hi:'आपके लिए बिंदु लिखा जाए या पुष्टि हो'},
  n_bl:{en:'Bills',gu:'બિલ',hi:'बिल'},n_bl2:{en:'A bill is asked, returned, accepted or paid',gu:'બિલ માંગવામાં આવે, પરત થાય, સ્વીકારાય કે ચૂકવાય',hi:'बिल माँगा जाए, लौटे, स्वीकार हो या भुगतान हो'},
  n_rm:{en:'Reminders',gu:'રિમાઇન્ડર',hi:'रिमाइंडर'},n_rm2:{en:'Revert reminds you of one item',gu:'Revert કોઈ એક બાબત યાદ અપાવે',hi:'Revert किसी एक बात की याद दिलाए'},
+ n_test:{en:'Send a test notification',gu:'ટેસ્ટ સૂચના મોકલો',hi:'टेस्ट सूचना भेजें'},n_test2:{en:'Checks that this phone gets Revert’s notifications',gu:'આ ફોન પર Revertની સૂચનાઓ આવે છે કે નહીં તે જુએ છે',hi:'देखता है कि इस फ़ोन पर Revert की सूचनाएँ आती हैं'},n_sent:{en:'Sent. It arrives on this phone in a few seconds.',gu:'મોકલી. થોડી સેકન્ડમાં આ ફોન પર આવશે.',hi:'भेज दी। कुछ सेकंड में इस फ़ोन पर आएगी।'},
  lock:{en:'App lock',gu:'એપ લોક',hi:'ऐप लॉक'},lock1:{en:'Unlock with fingerprint or face',gu:'ફિંગરપ્રિન્ટ કે ચહેરાથી ખોલો',hi:'फ़िंगरप्रिंट या चेहरे से खोलें'},lock2:{en:'The app asks before it opens. Your phone’s own lock is used.',gu:'એપ ખૂલતાં પહેલાં પૂછશે. ફોનનું પોતાનું લોક વપરાય છે.',hi:'ऐप खुलने से पहले पूछेगा। फ़ोन का अपना लॉक इस्तेमाल होता है।'},
  lockafter:{en:'Ask again',gu:'ફરી પૂછો',hi:'फिर पूछें'},la0:{en:'At once',gu:'તરત',hi:'तुरंत'},la60:{en:'After 1 min',gu:'1 મિનિટ પછી',hi:'1 मिनट बाद'},la300:{en:'After 5 min',gu:'5 મિનિટ પછી',hi:'5 मिनट बाद'},
  look:{en:'Appearance',gu:'દેખાવ',hi:'दिखावट'},light:{en:'Light',gu:'લાઇટ',hi:'लाइट'},dark:{en:'Dark',gu:'ડાર્ક',hi:'डार्क'},tsize:{en:'Text size',gu:'અક્ષરનું કદ',hi:'अक्षर का आकार'},tnormal:{en:'Normal',gu:'સામાન્ય',hi:'सामान्य'},tlarge:{en:'Large',gu:'મોટું',hi:'बड़ा'},
@@ -1608,7 +1609,7 @@ Object.assign(STR,{
  c_ok:{en:'Approved. Recorded with your name, the date and the time.',gu:'મંજૂર. તમારા નામ, તારીખ અને સમય સાથે નોંધાયું.',hi:'मंज़ूर। आपके नाम, तारीख और समय के साथ दर्ज हुआ।'},
  c_chg:{en:'Sent to Revert. A new revision will follow.',gu:'Revert ને મોકલાયું. નવું રિવિઝન આવશે.',hi:'Revert को भेजा गया। नया रिविज़न आएगा।'},c_dn:{en:'Marked done.',gu:'પૂર્ણ તરીકે નોંધાયું.',hi:'पूरा दर्ज हुआ।'},
  yoursites:{en:'Your sites',gu:'તમારી સાઇટ',hi:'आपकी साइट'},
- vidcam:{en:'Record a video',gu:'વીડિયો રેકોર્ડ કરો',hi:'वीडियो रिकॉर्ड करें'},vidgal:{en:'Video from the gallery',gu:'ગેલેરીમાંથી વીડિયો',hi:'गैलरी से वीडियो'},
+ addmedia:{en:'Add a photo or video',gu:'ફોટો કે વીડિયો ઉમેરો',hi:'फ़ोटो या वीडियो जोड़ें'},upload:{en:'Upload',gu:'અપલોડ કરો',hi:'अपलोड करें'},camhint:{en:'Tap for a photo, hold for a video',gu:'ફોટો માટે દબાવો, વીડિયો માટે દબાવી રાખો',hi:'फ़ोटो के लिए दबाएँ, वीडियो के लिए दबाए रखें'},
  vidbig:{en:'That video is still larger than 30 MB. Record a shorter one.',gu:'વીડિયો હજુ 30 MB થી મોટો છે. નાનો વીડિયો રેકોર્ડ કરો.',hi:'वीडियो अभी भी 30 MB से बड़ा है। छोटा वीडियो रिकॉर्ड करें।'},
  vidplay:{en:'Video: play',gu:'વીડિયો: ચલાવો',hi:'वीडियो: चलाएँ'}});
 const T=k=>tr(k,L());
@@ -1780,7 +1781,11 @@ A.obfinish=function(v,el,dev){const ob=dev.ob;if(!ob||APP.saving)return;if(obChe
 
 /* ---------- camera, files, drawings ---------- */
 const fmtSize=n=>n>=1e6?(n/1e6).toFixed(1)+' MB':Math.max(1,Math.round(n/1e3))+' KB';
-async function pick(kind){const r=await local('pick',{kind});if(!r||r.cancelled)return null;
+/* a photo from the camera is made screen-size here, as the gallery's already is (1800 px, JPEG) */
+function shrinkPhoto(url){return new Promise(done=>{const im=new Image();im.onload=()=>{try{const k=Math.min(1,1800/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');
+ c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);done(c.toDataURL('image/jpeg',.8).split(',')[1])}catch(e){done('')}};im.onerror=()=>done('');im.src=url})}
+async function pick(kind,key){const r=await local('pick',{kind,video:!!key&&VIDEO_KEYS.includes(key),hint:key&&VIDEO_KEYS.includes(key)?T('camhint'):''});if(!r||r.cancelled)return null;
+ if(!r.video&&/^image\//.test(r.mime||'')&&r.size>1.6e6){const small=await shrinkPhoto(r.blob);if(small)return {name:r.name,size:Math.round(small.length*.75),b64:small,mime:'image/jpeg'}}
  if(r.video)return {name:r.name,size:r.size,b64:'',video:r.video,mime:r.mime||'video/mp4',thumb:r.thumb||'',before:r.before||0};
  const b64=await (await fetch(r.blob+'?b64=1')).text();return {name:r.name,size:r.size,b64,mime:r.mime||'image/jpeg',thumb:r.thumb||'',before:r.before||0,secs:r.secs||0}}
 /* the buttons where a video may go as well as a photo (30 Nov 2026) */
@@ -1790,13 +1795,13 @@ const tog0=A.tog;A.tog=function(v,el,dev){if(!PHOTO_KEYS.includes(v))return tog0
  if(dev.f[v]&&APP.img[v]){dev.f[v]=false;delete APP.img[v];return}
  /* asked from inside a sheet (raise a point, close a point, a bill): that sheet comes back, with the photo, after the camera */
  dev.f[v]=false;openSheet(dev,'picksrc',{key:v,back:dev.sheet&&dev.sheet.k!=='picksrc'?dev.sheet:null})};
-SHEETS.picksrc=function(dev,s){return {title:T('addphoto'),body:`<div class="langs">${Bt(T('camera'),'pickimg',s.key+'|camera','gold lg blk','cam')}${Bt(T('gallery'),'pickimg',s.key+'|gallery','lg blk','layers')}${VIDEO_KEYS.includes(s.key)?Bt(T('vidcam'),'pickimg',s.key+'|video','lg blk','play')+Bt(T('vidgal'),'pickimg',s.key+'|vgallery','lg blk','play'):''}</div>`}};
+SHEETS.picksrc=function(dev,s){return {title:VIDEO_KEYS.includes(s.key)?T('addmedia'):T('addphoto'),body:`<div class="langs">${Bt(T('camera'),'pickimg',s.key+'|camera','gold lg blk','cam')}${Bt(VIDEO_KEYS.includes(s.key)?T('upload'):T('gallery'),'pickimg',s.key+'|gallery','lg blk','layers')}</div>`}};
 /* the photo just taken shows on its button: a small copy of it, made once */
 const thumbOf=b64=>new Promise(done=>{const im=new Image();im.onload=()=>{try{const k=Math.min(1,180/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*k));c.height=Math.max(1,Math.round(im.naturalHeight*k));
    c.getContext('2d').drawImage(im,0,0,c.width,c.height);done(c.toDataURL('image/jpeg',.72))}catch(e){done('')}};im.onerror=()=>done('');im.src='data:image/jpeg;base64,'+b64});
 pickedImg=function(k){const g=APP.img[k];return g&&g.thumb?g.thumb:''};
 A.pickimg=function(v,el,dev){const [key,kind]=v.split('|'),vid=kind==='video'||kind==='vgallery';dev.sheet=(dev.sheet&&dev.sheet.back)||null;
- pick(kind).then(g=>{if(g){APP.img[key]=g;dev.f[key]=true;if(kind!=='pdf'&&!vid)thumbOf(g.b64).then(t=>{if(t&&APP.img[key]===g){g.thumb=t;render()}})}render()}).catch(e=>{toast(e.message,'bad');render()})};
+ pick(kind,key).then(g=>{if(g){APP.img[key]=g;dev.f[key]=true;if(kind!=='pdf'&&!vid)thumbOf(g.b64).then(t=>{if(t&&APP.img[key]===g){g.thumb=t;render()}})}render()}).catch(e=>{toast(e.message,'bad');render()})};
 pickedVid=function(k){const g=APP.img[k];return !!(g&&/^video\//.test(g.mime||''))};
 pickedTag=function(k){const g=APP.img[k];if(!g)return '';return pickedVid(k)?`<span class="vthumb">${g.thumb?`<img alt="" src="${g.thumb}">`:''}${ic('play')}</span>`:`<img alt="" src="${pickedImg(k)}">`};
 /* a stored photo may be a video: a play mark, and it plays where a photo opens */
@@ -1889,7 +1894,7 @@ function profileBody(dev){const s=APP.s,me=s.me||{},pf=s.prefs,push=(me.prefs||{
  const devs=APP.devices||[];if(!WEB&&!APP.devices&&!UI.offline){APP.devices=[];api('GET','/me').then(r=>{APP.devices=r.devices||[];render()}).catch(()=>{})}
  const firm=role==='agency'?(me.agency||{}).name:role==='staff'?roleLabel({roles:me.roles||[]}):(pOf(UI.clientPid)||{}).name||'';
  return `<div class="stack prof"><div class="card ${solid}"><div class="rw"><div class="m"><div class="t1">${av(me.short||me.name||'?','lg')}<span>${esc(me.name||'')}</span></div><div class="t2">${esc(firm||'')}${me.phone?' · <span class="mono">'+esc(me.phone)+'</span>':''}${role==='staff'&&me.login?' · <span class="mono">'+esc(me.login)+'</span>':''}</div></div></div></div>
-  ${WEB?'':card(T('notif'),'',sw('push.drawings',push.drawings,T('n_dr'),T('n_dr2'))+sw('push.points',push.points,T('n_pt'),T('n_pt2'))+(DB.features.bills?sw('push.bills',push.bills,T('n_bl'),T('n_bl2')):'')+sw('push.reminders',push.reminders,T('n_rm'),T('n_rm2')),solid)}
+  ${WEB?'':card(T('notif'),'',sw('push.drawings',push.drawings,T('n_dr'),T('n_dr2'))+sw('push.points',push.points,T('n_pt'),T('n_pt2'))+(DB.features.bills?sw('push.bills',push.bills,T('n_bl'),T('n_bl2')):'')+sw('push.reminders',push.reminders,T('n_rm'),T('n_rm2'))+`<div class="rows"><button type="button" class="rw lk" data-a="ptest"><span class="mi">${ic('bell')}</span><div class="m"><div class="t1">${T('n_test')}</div><div class="t2">${T('n_test2')}</div></div><div class="r">${ic('chev','mu')}</div></button></div>`,solid)}
   ${WEB||!(s.bio||{}).available?'':card(T('lock'),'',sw('lock',pf.lock,T('lock1'),T('lock2'))+(pf.lock?`<div class="lbl mt">${T('lockafter')}</div>${chipset('lockAfter',pf.lockAfter,[[0,T('la0')],[60,T('la60')],[300,T('la300')]])}`:''),solid)}
   ${role!=='staff'?card(T('lang'),'',`<div class="langs">${[['gu','ગુજરાતી'],['hi','हिंदी'],['en','English']].map(x=>`<button type="button" class="btn lg blk ${lang===x[0]?'gold':''}" data-a="plang" data-v="${x[0]}"><span>${x[1]}</span></button>`).join('')}</div>`,solid):''}
   ${card(T('look'),'',chipset('theme',pf.theme,[['light',T('light')],['dark',T('dark')]])+`<div class="lbl mt">${T('tsize')}</div>`+chipset('textSize',pf.textSize,[['normal',T('tnormal')],['large',T('tlarge')]])+(WEB?'':sw('haptics',pf.haptics,T('vib'),T('vib2'))),solid)}
@@ -1908,6 +1913,8 @@ A.plang=function(v,el,dev){const k=APP.role==='client'?'client':'agency';UI.lang
 A.alang=A.plang;A.clang=function(v,el,dev){A.plang(UI.lang.client==='en'?'gu':'en',el,dev)};
 A.theme=function(){A.pset('theme='+(APP.s.prefs.theme==='dark'?'light':'dark'))};
 A.psend=function(){pump();toast(UI.offline?T('offline'):'Sending…','wait')};
+/* a test notification, all the way through the server and Google to this phone */
+A.ptest=function(){api('POST','/me/device/test',{}).then(r=>{toast(r.sent?T('n_sent'):(r.reason||T('n_test')),r.sent?'':'bad');render()}).catch(e=>{toast(e.message,'bad');render()})};
 A.prefresh=function(){reload(false,true).then(()=>{if(!UI.offline)toast('Up to date.')})};
 A.pclear=function(v,el,dev){if(APP.queue.length)return toast(plural(APP.queue.length,'change')+' still waiting to go. Send them first.','wait');forget('ui');forget('data_'+APP.role);dev.f={};toast('Cleared. The app reads everything again.');reload(false,true)};
 A.pdevout=function(v){api('DELETE','/me/devices/'+v).then(()=>{APP.devices=null;render()}).catch(e=>toast(e.message,'bad'))};
@@ -1954,6 +1961,16 @@ intro=function(){};
 window.__back=function(){const d=myDev();let done=true;
  if(d.sheet)d.sheet=null;else if(d.stack&&d.stack.length>1)d.stack.pop();else if(!APP.role&&d.si&&d.si.step!=='lang'&&d.si.step!=='staff')d.si.step=d.si.step==='otp'?'phone':'lang';else if(!APP.role&&d.si&&d.si.step==='staff'&&UI.lang.auth)d.si.step='phone';else done=false;
  if(done){render();wakeSoon(900)}return done};
+/* notifications (Firebase): one that arrives while the app is open is a line on the screen and the data is read
+   again; one tapped in the notification bar opens the app at what it is about */
+window.__push=function(n){if(!APP.role)return;toast(n.body||n.title||'');render();if(!APP.queue.length&&!UI.offline)reload(true)};
+window.__pushOpen=async function(n){if(!APP.role)return;try{await reload(true,true)}catch(e){}
+ const role=APP.role,d=UI.devs[role],home={s:role==='staff'?'today':'home'},pid=+n.pid||0;let t=null;
+ if(n.dwg&&dOf(n.dwg))t={s:'dwg',id:n.dwg};
+ else if(role==='agency'&&n.pt&&ptOf(n.pt))t={s:'point',id:n.pt};
+ else if(role==='agency'&&n.bill&&billOf(n.bill))t={s:'bill',id:n.bill};
+ else if(pid&&pOf(pid)&&(role==='agency'||role==='staff'))t={s:role==='agency'?'site':'project',id:pid};
+ if(t){d.sheet=null;d.stack=[home,t]}render()};
 window.__pause=function(){save();stash();restNow()};
 window.__resume=function(away){wakeSoon(300);if(!APP.role)return;if(APP.queue.length||UI.offline)pump();else reload(true);liveOpen()};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&APP.role&&!APP.busy&&!APP.queue.length&&Date.now()-APP.at>4000){reload(true);liveOpen()}});
