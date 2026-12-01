@@ -87,12 +87,14 @@ class RvtApiOtp(models.Model):
 
     @api.model
     def _rvt_issue(self, phone, partner):
-        """A fresh four-digit code. Earlier codes for the number stop working."""
+        """A fresh four-digit code. Earlier codes for the number stop working. A store reviewer's number gets its
+        fixed code (rvt.review_code), which is never sent anywhere."""
+        review = self.env["rvt.notify"].review_code(phone)
         hour_ago = fields.Datetime.now() - timedelta(hours=1)
-        if self.sudo().search_count([("phone", "=", phone), ("create_date", ">", hour_ago)]) >= OTP_PER_HOUR:
+        if not review and self.sudo().search_count([("phone", "=", phone), ("create_date", ">", hour_ago)]) >= OTP_PER_HOUR:
             raise UserError(self.env._("Too many codes were asked for this number. Try again in an hour."))
         self.sudo().search([("phone", "=", phone), ("used", "=", False)]).write({"used": True})
-        code = "%04d" % secrets.randbelow(10000)
+        code = review or "%04d" % secrets.randbelow(10000)
         self.sudo().create({
             "phone": phone, "partner_id": partner.id, "code_hash": self._hash(phone, code),
             "expires_on": fields.Datetime.now() + timedelta(minutes=OTP_MINUTES),

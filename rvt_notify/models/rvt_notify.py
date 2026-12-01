@@ -10,6 +10,10 @@ _logger = logging.getLogger(__name__)
 LANG_OF = {"gu_IN": "gu", "hi_IN": "hi"}
 # on a test copy: the numbers that are really messaged (see test_numbers)
 TEST_NUMBERS = "rvt.notify_test_numbers"
+# the app stores' reviewers: invented mobile numbers of the demonstration project's agency and client, and the fixed
+# sign-in code that works for them. Nothing is ever sent to these numbers, on any database.
+REVIEW_PHONES = "rvt.review_phones"
+REVIEW_CODE = "rvt.review_code"
 # staff are told in the app (and by a push once the app is there), never on WhatsApp
 STAFF_EVENTS = ("drawing_approval_needed", "drawing_question", "point_done")
 
@@ -56,8 +60,24 @@ class RvtNotify(models.AbstractModel):
         return {number for number in (e164(part) for part in re.split(r"[,;\n]+", raw)) if number}
 
     @api.model
+    def review_numbers(self):
+        """The store reviewers' numbers (system parameter ``rvt.review_phones``, commas between them)."""
+        raw = self.env["ir.config_parameter"].sudo().get_str(REVIEW_PHONES, "")
+        return {number for number in (e164(part) for part in re.split(r"[,;\n]+", raw)) if number}
+
+    @api.model
+    def review_code(self, number):
+        """The fixed sign-in code of a store reviewer's number (four digits), or None for any other number."""
+        code = (self.env["ir.config_parameter"].sudo().get_str(REVIEW_CODE, "") or "").strip()
+        if number and len(code) == 4 and code.isdigit() and number in self.review_numbers():
+            return code
+        return None
+
+    @api.model
     def _held_reason(self, number=None):
         """Why a message to this number stays here, or False when it may leave."""
+        if number and number in self.review_numbers():
+            return self.env._("A store reviewer's number: nothing is sent to it.")
         if self.is_test_copy():
             listed = self.test_numbers()
             if number and number in listed:

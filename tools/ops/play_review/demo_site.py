@@ -150,8 +150,11 @@ if len(first) > 2 and line(first[2], "elec"):
 if len(first) > 1 and line(first[1], "carp"):
     line(first[1], "carp").rvt_set_state("waiting", cause="client", note="Laminate shade to be chosen (sample)")
 
+# everything below is done AS the reviewer (with full rights), so the screens show "Play", never the system user
+as_reviewer = lambda model: env[model].with_user(reviewer).sudo()
+
 # ---- drawings: two released to their agencies, one being drawn
-Drawing = env["rvt.drawing"].sudo()
+Drawing = as_reviewer("rvt.drawing")
 plan = [(n, 260, 190) for n in first] + [("Living room", 380, 190)]
 specs = [
     ("EL-01", "Electrical layout", "elec", [elec], pdf("Electrical layout", "EL-01", plan)),
@@ -170,7 +173,7 @@ Drawing.create({"project_id": project.id, "code": "PL-01", "name": "Plumbing lay
                 "designer_id": reviewer.id, "due_date": day(5)})
 
 # ---- a site visit with points for the agencies
-Visit, Point = env["rvt.visit"].sudo(), env["rvt.point"].sudo()
+Visit, Point = as_reviewer("rvt.visit"), as_reviewer("rvt.point")
 visit = Visit.browse(Visit.rvt_start(project.id))
 room = rooms[:1]
 Point.rvt_add([

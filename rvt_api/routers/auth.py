@@ -85,6 +85,9 @@ def otp_request(data: OtpRequest, env: Annotated[Environment, Depends(odoo_env)]
         person.sudo().rvt_lang = data.lang
     code = env["rvt.api.otp"]._rvt_issue(number, person)
     Notify = env["rvt.notify"]
+    if Notify.review_code(number):
+        # a store reviewer's number: the fixed code is in the store's sign-in details; nothing is sent
+        return {"sent": True, "expires_in": 600, "role": role}
     sent = Notify.send("otp", None, person, code=code)
     answer = {"sent": bool(sent), "expires_in": 600, "role": role}
     if not sent and Notify.is_test_copy():
