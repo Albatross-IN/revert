@@ -41,7 +41,8 @@ if not env["res.users"].sudo().with_context(active_test=False).search([("login",
     assert len(staff_pw) >= 12
     staff = env["res.users"].sudo().with_context(no_reset_password=True).create({
         "name": "Store Review (demo)", "login": STAFF_LOGIN, "password": staff_pw,
-        "group_ids": [(4, env.ref("base.group_user").id), (4, env.ref("rvt_base.group_rvt_coordinator").id)],
+        "group_ids": [(4, env.ref("base.group_user").id), (4, env.ref("rvt_base.group_rvt_coordinator").id),
+                      (4, env.ref("rvt_base.group_rvt_store_review").id)],
     })
     keep = {"grid", "drawings", "mom"}
     staff.with_context(rvt_access_by_hand=True).write({"group_ids": [

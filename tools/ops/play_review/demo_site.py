@@ -79,7 +79,8 @@ def photo(text):
 # ---- the reviewer: a coordinator with the grid, drawings and site visits; no setup, agencies, bills or other projects
 reviewer = env["res.users"].sudo().with_context(no_reset_password=True).create({
     "name": "Play Review (demo)", "login": LOGIN, "password": password,
-    "group_ids": [(4, ref("base.group_user").id), (4, ref("rvt_base.group_rvt_coordinator").id)],
+    "group_ids": [(4, ref("base.group_user").id), (4, ref("rvt_base.group_rvt_coordinator").id),
+                  (4, ref("rvt_base.group_rvt_store_review").id)],
 })
 keep = {"grid", "drawings", "mom"}
 groups = env["res.users"]._rvt_access_groups()

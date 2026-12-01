@@ -1,4 +1,5 @@
-from odoo.tests import tagged
+from odoo.exceptions import AccessDenied
+from odoo.tests import new_test_user, tagged
 
 from .common import ApiCase
 
@@ -45,3 +46,37 @@ class TestReviewSignIn(ApiCase):
         self.assertIsNone(self.env["rvt.notify"].review_code("+91" + self.carp_phone.replace(" ", "")))
         self.env["ir.config_parameter"].sudo().set_str("rvt.review_code", "25")  # not four digits: switched off
         self.assertIsNone(self.env["rvt.notify"].review_code("+91" + self.elec_phone.replace(" ", "")))
+
+
+@tagged("post_install", "-at_install")
+class TestStoreReviewer(ApiCase):
+    """1 Dec 2026: a store reviewer's staff sign-in reaches only its own project (even a project not set up yet is
+    out of its reach, which other staff see) and works only in the app."""
+
+    def setUp(self):
+        super().setUp()
+        self.reviewer = new_test_user(self.env, "t_storereview", groups="rvt_base.group_rvt_coordinator,rvt_base.group_rvt_store_review",
+                                      name="Store Review", password="Review-Revert-2585")
+        self.demo, _r = self.onboard(name="DEMO", client_name="Demo client", client_phone=False, designer_ids=[],
+                                     coordinator_ids=[self.reviewer.id],
+                                     trades=[{"trade_id": self.trade["elec"].id, "agency_id": self.ag_elec.id}])
+        self.not_set_up = self.env["project.project"].sudo().create({"name": "A real site, not set up yet"})
+
+    def test_only_its_own_project(self):
+        Project = self.env["project.project"]
+        mine = Project.with_user(self.reviewer).search([("id", "in", [self.demo.id, self.project.id, self.not_set_up.id])])
+        self.assertEqual(mine, self.demo)
+        self.assertIn(self.not_set_up, Project.with_user(self.designer).search([("id", "=", self.not_set_up.id)]),
+                      "other staff still see a project not set up yet")
+        token = self.post("/auth/login", {"login": "t_storereview", "password": "Review-Revert-2585",
+                                          "device": {"uid": "g1"}}).json()["access_token"]
+        self.assertEqual(self.get("/projects/%s/picture" % self.not_set_up.id, token).status_code, 403)
+        self.assertNotEqual(self.post("/visits", {"project_id": self.not_set_up.id}, token).status_code, 200)
+        self.assertFalse(self.env["rvt.visit"].sudo().search([("project_id", "=", self.not_set_up.id)]))
+
+    def test_the_app_only(self):
+        answer = self.post("/auth/login", {"login": "t_storereview", "password": "Review-Revert-2585", "device": {"uid": "g1"}})
+        self.assertEqual(answer.status_code, 200, answer.text)
+        with self.assertRaises(AccessDenied):
+            self.authenticate("t_storereview", "Review-Revert-2585")  # the web window
+        self.authenticate(self.coordinator.login, "revert-test-pw-1")  # anybody else as before

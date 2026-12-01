@@ -1,4 +1,6 @@
 from odoo import api, models
+from odoo.exceptions import AccessDenied
+from odoo.http import request
 
 from odoo.addons.rvt_notify.models.rvt_notify import e164
 from odoo.addons.rvt_project.models.rvt_picture import short_name
@@ -6,6 +8,17 @@ from odoo.addons.rvt_project.models.rvt_picture import short_name
 
 class ResUsers(models.Model):
     _inherit = "res.users"
+
+    def authenticate(self, credential, user_agent_env):
+        """A store reviewer's sign-in works in the app only (the API's login), never in the web window, the
+        external API or anything else: its rights are an office person's, its data the demonstration project's."""
+        auth_info = super().authenticate(credential, user_agent_env)
+        user = self.env["res.users"].sudo().browse(auth_info.get("uid"))
+        if user and user.has_group("rvt_base.group_rvt_store_review"):
+            path = request.httprequest.path if request else ""
+            if not path.startswith("/api/rvt/"):
+                raise AccessDenied()
+        return auth_info
 
     def rvt_api_role(self):
         """Which app a person gets: staff, agency or client. Nothing for anybody else."""
