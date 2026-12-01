@@ -70,6 +70,12 @@
         <field name="implied_ids" eval="[(4, ref('base.group_portal'))]"/>
         <field name="comment">Sees its own work lines, the drawings released to its trade, its points and its bills.</field>
     </record>
+    <!-- The app stores' reviewers (1 Dec 2026): sign-ins that see only the projects whose team they are on (even a
+         project not set up yet, which other staff see), and that work in the app only, never in the web window -->
+    <record id="group_rvt_store_review" model="res.groups">
+        <field name="name">Revert: store reviewer (app only, its own projects only)</field>
+        <field name="comment">For the app stores' reviewers on the demonstration project. Remove with the review logins.</field>
+    </record>
     <record id="group_rvt_client" model="res.groups">
         <field name="name">Client</field>
         <field name="sequence">2</field>
