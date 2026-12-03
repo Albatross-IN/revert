@@ -187,6 +187,40 @@ const A={
  roletog(v){if(!can('setup'))return toast('Only people with Setup change roles.','wait');const [s,r]=v.split('|'),u=stf(s),i=u.roles.indexOf(r),before=[...u.roles];i<0?u.roles.push(r):u.roles.length>1&&u.roles.splice(i,1);
   /* a role given brings its usual access; a role taken away takes what only it brought (the server does the same) */
   if(u.acc){const of=rs=>new Set(rs.flatMap(x=>ACCROLE[x]||[])),keep=of(u.roles),gone=[...of(before.filter(x=>!u.roles.includes(x)))].filter(k=>!keep.has(k)),add=[...of(u.roles.filter(x=>!before.includes(x)))];u.acc=[...new Set([...u.acc,...add])].filter(k=>!gone.includes(k))}},
+ /* Setup › Drawing sets and Agencies (3 Dec 2026) */
+ dtnew(v,el,dev){if(!canMasters())return toast('Only people with Setup or Set up projects change drawing sets.','wait');Object.assign(dev.f,{dt_code:'',dt_n:'',dt_t:'',dt_off:'7',dt_client:false,dt_appr:false});openSheet(dev,'dtedit',{i:null})},
+ dtedit(v,el,dev){const x=DTYPES[+v];if(!x||!canMasters())return;Object.assign(dev.f,{dt_code:x.code,dt_n:x.n,dt_t:x.t||'',dt_off:String(x.off),dt_client:!!x.client,dt_appr:!!x.appr});openSheet(dev,'dtedit',{i:+v})},
+ dtsw(v,el,dev){const f=dev.f;if(v==='client'){f.dt_client=!f.dt_client;if(!f.dt_client)f.dt_appr=false}else if(f.dt_client)f.dt_appr=!f.dt_appr},
+ dodtsave(v,el,dev){const f=dev.f,code=(f.dt_code||'').trim().toUpperCase(),n=(f.dt_n||'').trim(),i=v===''||v==null?null:+v,x=i==null?null:DTYPES[i];
+  if(!n)return toast('Type the drawing’s name.','wait');if(!/^[A-Z0-9][A-Z0-9-]{0,7}$/.test(code))return toast('The code is 1 to 8 letters or digits, e.g. EL.','wait');
+  const same=DTYPES.find(d=>d.code===code&&d!==x);if(same)return toast(`The code ${code} is already used by ${same.n}.`,'wait');
+  OP.dtSave({id:x?x.id:'',code,n,t:f.dt_t||'',client:!!f.dt_client,appr:!!f.dt_appr,off:Math.max(0,Math.min(365,parseInt(f.dt_off,10)||0))});dev.sheet=null;toast(x?`${code} ${n} saved.`:`${code} ${n} added to the drawing sets.`)},
+ agnew(v,el,dev){if(!canMasters())return toast('Only people with Setup or Set up projects change agencies.','wait');Object.assign(dev.f,{ag_n:'',ag_tr:[],ag_l:'gu',agp_count:1,agp_n_0:'',agp_ph_0:'',agp_id_0:''});openSheet(dev,'agedit',{id:''})},
+ agedit(v,el,dev){const g=agOf(v);if(!g||!canMasters())return;const f=dev.f;Object.assign(f,{ag_n:g.n,ag_tr:g.tr.slice(),ag_l:g.lang||'gu',agp_count:Math.max(1,g.people.length)});
+  g.people.forEach((p,i)=>{f['agp_n_'+i]=p.n;f['agp_ph_'+i]=p.ph;f['agp_id_'+i]=p.id||''});if(!g.people.length){f.agp_n_0='';f.agp_ph_0='';f.agp_id_0=''}openSheet(dev,'agedit',{id:g.id})},
+ agtr(v,el,dev){const f=dev.f,tr=f.ag_tr=f.ag_tr||[],i=tr.indexOf(v);i<0?tr.push(v):tr.splice(i,1)},
+ agaddp(v,el,dev){const f=dev.f,i=+f.agp_count||0;f['agp_n_'+i]='';f['agp_ph_'+i]='';f['agp_id_'+i]='';f.agp_count=i+1},
+ agdelp(v,el,dev){const f=dev.f,n=+f.agp_count||0,k=+v;for(let i=k;i<n-1;i++){['n','ph','id'].forEach(x=>f[`agp_${x}_${i}`]=f[`agp_${x}_${i+1}`])}['n','ph','id'].forEach(x=>delete f[`agp_${x}_${n-1}`]);f.agp_count=Math.max(0,n-1)},
+ doagsave(v,el,dev){const f=dev.f,n=(f.ag_n||'').trim();if(!n)return toast('Type the agency’s name.','wait');if(!(f.ag_tr||[]).length)return toast('Tick at least one trade the agency does.','wait');
+  const people=[];for(let i=0;i<(+f.agp_count||0);i++){const pn=(f['agp_n_'+i]||'').trim(),ph=(f['agp_ph_'+i]||'').trim();if(!pn&&!ph)continue;
+   if(ph&&ph.replace(/\D/g,'').replace(/^(91|0)(?=\d{10}$)/,'').length!==10)return toast(`Check the number of ${pn||n}: ten digits.`,'wait');people.push({id:f['agp_id_'+i]||null,n:pn||n,ph})}
+  OP.agSave({id:v||'',n,tr:f.ag_tr,lang:f.ag_l||'gu',people});dev.sheet=null;toast(v?`${n} saved.`:`${n} added to the agencies.`)},
+ /* the small settings menu of a Setup list: filter, tick rows, archive or restore the ticked ones */
+ mopen(v,el,dev){dev.f.menu=dev.f.menu===v?'':v},
+ mview(v,el,dev){const [k,w]=v.split('|');dev.f[k+'view']=w;dev.f[k+'sel']=[];dev.f.menu=''},
+ mpick(v,el,dev){const [k,id]=v.split('|'),sel=dev.f[k+'sel']=dev.f[k+'sel']||[],i=sel.indexOf(id);i<0?sel.push(id):sel.splice(i,1)},
+ mall(v,el,dev){const arch=dev.f[v+'view']==='arch',ids=(v==='dt'?DTYPES:DB.agencies).filter(x=>!!x.arch===arch).map(x=>String(x.id)),sel=dev.f[v+'sel']||[];
+  dev.f[v+'sel']=sel.length===ids.length?[]:ids;dev.f.menu=''},
+ marchive(v,el,dev){if(!canMasters())return;const ids=dev.f[v+'sel']||[];if(!ids.length)return toast('Tick the rows to archive first.','wait');dev.f.menu='';
+  if(v==='dt'){const xs=DTYPES.filter(d=>ids.includes(String(d.id)));
+   return openSheet(dev,'archive',{title:'Archive '+plural(xs.length,'drawing'),sub:'Setup · drawing sets',text:'<b>'+xs.map(d=>esc(d.code+' '+d.n)).join(', ')+'</b><br>They are no longer proposed at onboarding. Drawings already made from them stay on their projects.',a:'domarchive',v})}
+  const gs=DB.agencies.filter(a=>ids.includes(String(a.id))),busy=gs.filter(g=>agProjects(g.id).some(p=>!p.done));
+  if(busy.length)return toast(`${busy.map(g=>g.n).join(', ')} ${busy.length>1?'are agencies':'is the agency'} of an open site. Choose another agency there first, then archive.`,'wait');
+  openSheet(dev,'archive',{title:'Archive '+plural(gs.length,'agency','agencies'),sub:'Setup · agencies',text:'<b>'+gs.map(g=>esc(g.n)).join(', ')+'</b><br>They are no longer offered on a project, their people can no longer sign in to the app, and they get no more reminders. Earlier sites keep their names.',a:'domarchive',v})},
+ domarchive(v,el,dev){const ids=dev.f[v+'sel']||[];ids.forEach(id=>v==='dt'?OP.dtArch(id,true):OP.agArch(id,true));dev.f[v+'sel']=[];dev.sheet=null;
+  toast(`${(v==='dt'?plural(ids.length,'drawing'):plural(ids.length,'agency','agencies'))} archived. They are under the Archived filter.`)},
+ mrestore(v,el,dev){if(!canMasters())return;const ids=dev.f[v+'sel']||[];if(!ids.length)return toast('Tick the rows to restore first.','wait');
+  ids.forEach(id=>v==='dt'?OP.dtArch(id,false):OP.agArch(id,false));dev.f[v+'sel']=[];dev.f.menu='';toast(`${(v==='dt'?plural(ids.length,'drawing'):plural(ids.length,'agency','agencies'))} restored.`)},
  doaddtrade(v,el,dev){const f=dev.f,n=(f.nt_n||'').trim();if(!n)return toast('Type the trade’s name.','wait');const t={id:'t'+TRADES.length,n,s:n.slice(0,5),gu:f.nt_gu||n,hi:f.nt_hi||n};TRADES.push(t);TX[t.id]=t;f.nt_n=f.nt_gu=f.nt_hi='';dev.sheet=null;
   /* added from the project's trades step: it is on for this project at once */
   if(dev.ob){dev.ob.tr[t.id]={on:true,ag:'',by:7,had:false};toast(`Trade “${n}” added and ticked for this project.`)}else toast(`Trade “${n}” added. It is offered at the next onboarding.`)},

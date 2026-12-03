@@ -57,8 +57,12 @@ const ACCK=[['allprojects','Every project'],['projects','Set up projects'],['gri
 const ACCROLE={owner:ACCK.map(x=>x[0]),principal:['allprojects','projects','grid','drawings','approve','mom','agencies','bills','money','setup'],designer:['grid','drawings','mom'],coordinator:['grid','drawings','mom','agencies']};
 const accOf=u=>u&&u.acc?u.acc:[...new Set(((u&&u.roles)||[]).flatMap(r=>ACCROLE[r]||[]))];
 const can=k=>accOf(me()).includes(k);
+/* who may change the drawing sets and the agencies: "Setup" or "Set up projects" */
+const canMasters=()=>can('setup')||can('projects');
+/* the greeting follows the clock: morning till 12, afternoon till 5 pm, then evening */
+const greet=()=>{const h=new Date().getHours();return h<12?'Good morning':h<17?'Good afternoon':'Good evening'};
 const canStorage=()=>{const u=me();return !!(u&&(has(u,'owner')||has(u,'principal')))||!!DB.admin};
-const canSec=s=>s==='bills'?can('bills')||can('money'):s==='setup'?can('setup')||can('agencies'):s==='storage'?canStorage():true;
+const canSec=s=>s==='bills'?can('bills')||can('money'):s==='setup'?can('setup')||can('projects')||can('agencies'):s==='storage'?canStorage():true;
 /* Storage (30 Nov 2026): what each site's files take. Kept apart from DB, which a refresh replaces; the desk fills it from the server */
 const STORE={sum:null,files:{}};let STORE_LOAD=null;
 const STK=[['photo','Photos'],['video','Videos'],['voice','Voice notes'],['drawing','Drawings'],['bill','Bills'],['file','Other files']];
@@ -217,6 +221,14 @@ const OP={
  /* the conversation on a point: a line, a photo or a voice note */
  pointSay(x,m){x.msgs=x.msgs||[];const o=Object.assign({id:'pm'+Date.now(),on:0,at:NOW,ts:Math.floor(Date.now()/1000),text:'',secs:0,file:m.k!=='text',pending:true},m);x.msgs.push(o);return o},
  /* a stage of a trade's work, offered on every line of the trade */
+ /* Setup › Drawing sets and Agencies (3 Dec 2026): add, change, archive and restore. Archived ones stay for the names on
+    earlier projects; they are never offered to choose. */
+ dtSave(o){let x=o.id!=null&&o.id!==''?DTYPES.find(d=>String(d.id)===String(o.id)):null;if(!x){x={id:'dt'+Date.now().toString(36),arch:false};DTYPES.push(x)}
+  Object.assign(x,{code:o.code,n:o.n,t:o.t||'',client:!!o.client,appr:!!(o.client&&o.appr),off:+o.off||0});return x},
+ dtArch(id,on){const x=DTYPES.find(d=>String(d.id)===String(id));if(x)x.arch=!!on;return x},
+ agSave(o){let g=o.id?agOf(o.id):null;if(!g){g={id:'a'+Date.now().toString(36),arch:false};DB.agencies.push(g)}
+  Object.assign(g,{n:o.n,tr:o.tr.slice(),lang:o.lang||'gu',people:o.people.map(p=>({id:p.id||null,n:p.n,ph:p.ph}))});return g},
+ agArch(id,on){const g=agOf(id);if(g)g.arch=!!on;return g},
  addPhase(t,n){const ph={id:'ph'+Date.now().toString(36),n};(PH[t]=PH[t]||[]).push(ph);return ph},
  delPhase(t,id){PH[t]=(PH[t]||[]).filter(x=>String(x.id)!==String(id));if(!PH[t].length)delete PH[t]},
  /* a finished site leaves the lists; it can be opened again */

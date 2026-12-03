@@ -19,7 +19,7 @@ SHEETS.cell=(dev,s)=>{const p=pOf(s.pid),l=p.lines.find(x=>x.id===s.lid),f=dev.f
   if(f.c_cause==='trade')cause+=fld('Which trade',fsel(dev,'c_ref',p.plan.filter(x=>x.t!==l.t).map(x=>[x.t,TX[x.t].n+(x.ag?' · '+agN(x.ag):' · undecided')]),'Choose the trade'));
   if(f.c_cause==='material'||f.c_cause==='other')cause+=fld('Note',fin(dev,'c_note',f.c_cause==='material'?'Which material, from whom':'What is it waiting for'))}
  return {title:entN(p,l.e)+' · '+TX[l.t].n,sub:p.name,body:`<div class="stseg">${['ns','work','wait','done'].map(k=>`<button type="button" class="c-btn ${k}" data-a="set" data-v="c_st=${k}" aria-pressed="${f.c_st===k}">${LI[k]?ic(LI[k]):'<i class="ring"></i>'}<span>${LS[k][0]}</span></button>`).join('')}</div>${cause}
-  ${fld('Agency on this line',fsel(dev,'c_ag',DB.agencies.filter(a=>a.tr.includes(l.t)||a.id===f.c_ag||a.id===pl.ag).map(a=>[a.id,agLbl(a)+(a.tr.includes(l.t)?'':' (other trade)')]),pl.ag?'As the project: '+agN(pl.ag):'Undecided for the project'),'Change it only when this room has a different agency, e.g. a second carpenter for the kitchen.')}
+  ${fld('Agency on this line',fsel(dev,'c_ag',DB.agencies.filter(a=>!a.arch&&a.tr.includes(l.t)||a.id===f.c_ag||a.id===pl.ag).map(a=>[a.id,agLbl(a)+(a.tr.includes(l.t)?'':' (other trade)')]),pl.ag?'As the project: '+agN(pl.ag):'Undecided for the project'),'Change it only when this room has a different agency, e.g. a second carpenter for the kitchen.')}
   ${pts.length?`<div class="lbl mt">Open points on this cell</div><div class="rows">${pts.map(x=>ptRow(x,dev)).join('')}</div>`:''}`,foot:cancelB()+Bt('Save','savecell',s.pid+'|'+s.lid,'gold','check')}};
 
 SHEETS.room=(dev,s)=>{const p=pOf(s.pid),e=p.ents.find(x=>x.id===s.eid),ls=p.lines.filter(l=>l.e===e.id),pts=DB.points.filter(x=>x.pid===p.id&&x.st==='open'&&x.e===e.id),done=ls.filter(l=>l.st==='done').length;
@@ -30,7 +30,7 @@ SHEETS.quick=(dev,s)=>{const ps=myProjects(),f=dev.f,p=pOf(f.q_pid);return {titl
   <button type="button" class="qtile" data-a="qgo" data-v="bill" ${p&&p.onb?'':'disabled'}><span class="mi">${ic('bill')}</span><div>Ask for a bill<small>the agency uploads against it</small></div></button><button type="button" class="qtile" data-a="qgo" data-v="new"><span class="mi">${ic('folder')}</span><div>New project<small>onboard in six steps</small></div></button></div>`}};
 SHEETS.assign=(dev,s)=>{const p=pOf(s.pid),f=dev.f,a=agOf(f.a_ag),ls=p.lines.filter(l=>l.t===s.t).length,was=(planOf(p,s.t)||{}).ag,tn=TX[s.t].n.toLowerCase();
  /* only the agencies that do this trade; one chosen earlier from another trade stays in the list so it is not lost */
- const list=DB.agencies.filter(x=>x.tr.includes(s.t)||x.id===was||x.id===f.a_ag).sort((x,y)=>x.n.localeCompare(y.n));
+ const list=DB.agencies.filter(x=>!x.arch&&x.tr.includes(s.t)||x.id===was||x.id===f.a_ag).sort((x,y)=>x.n.localeCompare(y.n));
  return {title:'Decide the '+tn+' agency',sub:p.name+' · applies to '+plural(ls,'work line'),body:(list.length?fld('Agency',fsel(dev,'a_ag',list.map(x=>[x.id,agLbl(x)+(x.tr.includes(s.t)?'':' · other trade')]),'Undecided'),'Only the agencies that do '+tn+' are listed.')
    :`<div class="note wait">${ic('users')}<span>No agency does ${esc(tn)} yet. Add one here; all agencies are kept in Setup › Agencies on the desk.</span></div>`)
   +`<div class="chips"><button type="button" class="chip" data-a="newagency" data-v="${s.pid}|${s.t}">${ic('plus')}New ${esc(tn)} agency</button></div>`
@@ -139,6 +139,23 @@ SHEETS.view=(dev,s)=>{const d=dOf(s.id);return {title:sheetNo(d)+' '+d.title,sub
 SHEETS.addtrade=(dev,s)=>({title:'Add a trade',sub:'Setup · trades',body:fld('Name',fin(dev,'nt_n','e.g. Modular kitchen'))+fld('Name in Gujarati',fin(dev,'nt_gu','ગુજરાતી'))+fld('Name in Hindi',fin(dev,'nt_hi','हिंदी')),foot:cancelB()+Bt('Add','doaddtrade',null,'gold','plus')});
 SHEETS.addagency=(dev,s)=>({title:'Add an agency',sub:s.back?'It is kept in Setup › Agencies and can be chosen on every project':'Setup · agencies and their people',body:fld('Firm name',fin(dev,'na_n','e.g. Vishwakarma Wood Works'))+fld('Trade',fsel(dev,'na_t',TRADES.map(t=>[t.id,t.n]),'Choose'))+fld('Contact person',fin(dev,'na_p','Name'))+fld('WhatsApp number',fin(dev,'na_ph','98xxx xxxxx',1))+fld('Language',chips(dev,'na_l',[['gu','ગુજરાતી'],['hi','हिंदी'],['en','English']])),foot:cancelB()+Bt('Add','doaddagency',null,'gold','plus')});
 
+/* ---------- Setup › Drawing sets and Agencies: add, change, archive (3 Dec 2026) ---------- */
+SHEETS.dtedit=(dev,s)=>({title:s.i==null?'Add a drawing':'Change the drawing',sub:'Setup · standard drawing sets · proposed at onboarding for its trade',
+ body:`<div class="two">${fld('Code',fin(dev,'dt_code','e.g. EL'),'1 to 8 letters or digits; sheet numbers are made from it (EL-01)')+fld('Due after (days)',fin(dev,'dt_off','e.g. 9',1),'days after onboarding')}</div>`
+  +fld('Drawing',fin(dev,'dt_n','e.g. Electrical layout'))+fld('Trade',fsel(dev,'dt_t',[['','General set (every project)']].concat(TRADES.map(t=>[t.id,t.n]))))
+  +`<div class="sw-rows"><button type="button" class="sw-row" data-a="dtsw" data-v="client" aria-pressed="${!!dev.f.dt_client}"><i class="switch"></i><div><b>For the client</b><small>the client sees it in the app</small></div></button>
+   <button type="button" class="sw-row" data-a="dtsw" data-v="appr" aria-pressed="${!!(dev.f.dt_client&&dev.f.dt_appr)}" ${dev.f.dt_client?'':'disabled'}><i class="switch"></i><div><b>The client approves</b><small>only for a drawing shown to the client</small></div></button></div>`,
+ foot:cancelB()+Bt(s.i==null?'Add':'Save','dodtsave',s.i==null?'':s.i,'gold','check')});
+SHEETS.agedit=(dev,s)=>{const f=dev.f,n=+f.agp_count||0;
+ return {title:s.id?'Change the agency':'Add an agency',sub:'Setup · agencies and their people',
+ body:fld('Firm name',fin(dev,'ag_n','e.g. Vishwakarma Wood Works'))
+  +fld('Trades it does','<div class="chips">'+TRADES.map(t=>`<button type="button" class="chip tg sm" data-a="agtr" data-v="${t.id}" aria-pressed="${(f.ag_tr||[]).includes(t.id)}">${ic('check')}${esc(t.n)}</button>`).join('')+'</div>','tick every trade; it is offered on a project for each of them')
+  +fld('Language of its messages',chips(dev,'ag_l',[['gu','ગુજરાતી'],['hi','हिंदी'],['en','English']]))
+  +fld('People','<div class="rows">'+Array.from({length:n},(_,i)=>`<div class="two agp">${fin(dev,'agp_n_'+i,'Name')}<div class="row">${fin(dev,'agp_ph_'+i,'98xxx xxxxx',1)}${Bt('','agdelp',i,'sm ghost','x')}</div></div>`).join('')+'</div>'+Bt('Add a person','agaddp',null,'sm','plus'),'the first person gets the agency’s messages; each signs in to the app with their own number'),
+ foot:cancelB()+Bt(s.id?'Save':'Add','doagsave',s.id||'','gold','check')}};
+SHEETS.archive=(dev,s)=>({title:s.title,sub:s.sub,body:`<p>${s.text}</p><div class="note">${ic('info')}<span>They can be restored at any time: open the Archived filter, tick them, and choose Restore in the menu.</span></div>`,
+ foot:cancelB()+Bt('Archive',s.a,s.v,'gold','check')});
+
 /* ---------- onboarding: one guided screen, six steps (phase1_adoption §5.2). It calls the same two methods the API will: proposal and onboard. ---------- */
 let OBU=0;
 function obStart(dev,pid){const p=pid?pOf(pid):null;
@@ -155,7 +172,7 @@ const obTick=(ob,e,t)=>ob.ticks[e.u+'|'+t]!==undefined?ob.ticks[e.u+'|'+t]:(ETX[
 const obTrades=ob=>TRADES.filter(t=>ob.tr[t.id]&&ob.tr[t.id].on).map(t=>t.id);
 function obDrawings(ob){const want=['',...obTrades(ob)],ds=ob.designers.length?ob.designers:[(DB.staff.find(u=>has(u,'designer'))||{id:''}).id];
  ob.dr=ob.dr.filter(d=>d.exists||d.custom||want.includes(d.t));
- DTYPES.filter(x=>want.includes(x.t)).forEach(x=>{if(ob.dr.some(d=>d.code===x.code))return;const first=DTYPES.find(y=>y.t===x.t)===x,svc=['elec','plmb','ac','av'].includes(x.t);
+ DTYPES.filter(x=>!x.arch&&want.includes(x.t)).forEach(x=>{if(ob.dr.some(d=>d.code===x.code))return;const first=DTYPES.find(y=>y.t===x.t)===x,svc=['elec','plmb','ac','av'].includes(x.t);
   ob.dr.push({code:x.code,n:x.n,t:x.t,on:x.client||first,ds:svc&&ds[1]?ds[1]:ds[0],due:x.off,client:x.client,appr:x.appr})});
  ob.dr.sort((a,b)=>want.indexOf(a.t)-want.indexOf(b.t))}
 const OBSTEPS=['Project','Team','Site','Trades','Drawings','Review'];
@@ -179,7 +196,7 @@ function obWizard(dev){const ob=dev.ob,s=ob.step,edit=!!ob.pid&&pOf(ob.pid).onb;
    <div class="lbl mt">Add</div><div class="chips">${[...new Set([...ETYPES.filter(t=>t.kind===ob.kind||t.kind==='any').map(t=>t.n),...EXTRAS])].map(n=>`<button type="button" class="chip" data-a="obadd" data-v="${esc(n)}">${ic('plus')}${esc(n)}</button>`).join('')}</div>
    <div class="note">${ic('info')}A “Whole site” entity carries work that belongs to no single room: main board, main lines, final cleaning. No measurements in this release.</div>`}
  if(s===4){const on=obTrades(ob),off=TRADES.filter(t=>!ob.tr[t.id]||!ob.tr[t.id].on);
-  body=`<div class="lbl">Trades on this project · ${on.length}</div><div class="trlist">${on.map(t=>{const x=ob.tr[t],ags=DB.agencies.filter(a=>a.tr.includes(t));return `<div class="trrow"><button type="button" class="chip tg" data-a="obtrade" data-v="${t}" aria-pressed="true">${ic('check')}${esc(TX[t].n)}</button>${msel('tr.'+t+'.ag',x.ag,ags.map(a=>[a.id,agLbl(a)]),'Undecided')}
+  body=`<div class="lbl">Trades on this project · ${on.length}</div><div class="trlist">${on.map(t=>{const x=ob.tr[t],ags=DB.agencies.filter(a=>!a.arch&&a.tr.includes(t));return `<div class="trrow"><button type="button" class="chip tg" data-a="obtrade" data-v="${t}" aria-pressed="true">${ic('check')}${esc(TX[t].n)}</button>${msel('tr.'+t+'.ag',x.ag,ags.map(a=>[a.id,agLbl(a)]),'Undecided')}
     ${x.ag?`<span class="t2">${esc(agOf(x.ag).people.map(p=>p.n).join(', '))}</span>`:`<span class="t2 c-wait">decide by</span><button type="button" class="chip calc" data-a="cal" data-v="ob|tr.${t}.by" aria-pressed="true" aria-label="Choose the date to decide the ${esc(TX[t].n)} agency">${ic('cal')}${esc(fd(x.by==null?7:+x.by))}</button>`}</div>`}).join('')}</div>
    <div class="chips mt">${off.map(t=>`<button type="button" class="chip" data-a="obtrade" data-v="${t.id}">${ic('plus')}${esc(t.n)}</button>`).join('')}${can('setup')?`<button type="button" class="chip gold" data-a="sheet" data-v="addtrade">${ic('plus')}New trade</button>`:''}</div>
    <div class="lbl mt">Which trade works in which room · pre-ticked from each room type · untick what does not apply</div>

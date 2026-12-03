@@ -80,3 +80,16 @@ class TestStoreReviewer(ApiCase):
         with self.assertRaises(AccessDenied):
             self.authenticate("t_storereview", "Review-Revert-2585")  # the web window
         self.authenticate(self.coordinator.login, "revert-test-pw-1")  # anybody else as before
+
+
+@tagged("post_install", "-at_install")
+class TestArchivedAgencySignIn(ApiCase):
+    """3 Dec 2026: an agency archived in Setup › Agencies signs in no more; restored, it does again."""
+
+    def test_archived_agency(self):
+        self.env["ir.config_parameter"].sudo().set_bool("database.is_neutralized", True)  # the code is in the answer
+        self.assertEqual(self.post("/auth/otp/request", {"phone": self.elec_phone}).status_code, 200)
+        self.ag_elec.sudo().active = False
+        self.assertEqual(self.post("/auth/otp/request", {"phone": self.elec_phone}).status_code, 404)
+        self.ag_elec.sudo().active = True
+        self.assertEqual(self.post("/auth/otp/request", {"phone": self.elec_phone}).status_code, 200)

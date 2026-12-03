@@ -27,7 +27,7 @@ class RvtPoint(models.Model):
             return 0
         today = self.env["rvt.config"].today()
         points = self.sudo().search([
-            ("state", "=", "open"), ("for_kind", "=", "agency"), ("partner_id", "!=", False),
+            ("state", "=", "open"), ("for_kind", "=", "agency"), ("partner_id", "!=", False), ("partner_id.active", "=", True),
             ("review_state", "!=", "to_check"), ("due_date", ">=", today),
             ("project_id.rvt_completed", "=", False)], order="project_id, number")
         sent = 0
