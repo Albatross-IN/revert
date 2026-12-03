@@ -52,6 +52,11 @@ async function reload(quiet){try{const s=await rpc('snapshot');if(quiet&&JSON.st
 /* an operation called inside another one (a release that frees waiting lines) is the server's work, not a second request */
 function wrapOP(name,send){const orig=OP[name];if(!orig)return;OP[name]=function(){LIVE.depth++;let r;try{r=orig.apply(OP,arguments)}finally{LIVE.depth--}if(!LIVE.depth)send.apply(null,[r].concat(Array.prototype.slice.call(arguments)));return r}}
 wrapOP('setLine',(r,p,l,st,x)=>sync('set_line',Object.assign({line:l.id,state:st,cause:(x||{}).cause||'',ref:(x||{}).ref||'',note:(x||{}).note||'',agency:l.ag||''},x&&x.ph!==undefined?{phase:x.ph||''}:{})));
+/* Setup › Drawing sets and Agencies (3 Dec 2026); the snapshot read after them brings the server's ids */
+wrapOP('dtSave',(x,o)=>sync('dtype_save',{id:/^\d+$/.test(String(o.id))?+o.id:'',code:o.code,name:o.n,trade:o.t||'',client:!!o.client,appr:!!o.appr,off:o.off}));
+wrapOP('dtArch',(x,id,on)=>sync('dtype_archive',{id,on:!!on}));
+wrapOP('agSave',(g,o)=>sync('agency_save',{id:/^a\d+$/.test(String(o.id))?o.id:'',name:o.n,trades:o.tr,lang:o.lang,people:o.people.map(p=>({id:p.id||'',n:p.n,ph:p.ph}))}));
+wrapOP('agArch',(g,id,on)=>sync('agency_archive',{id,on:!!on}));
 wrapOP('assign',(r,p,t,ag,by)=>sync('assign',{project:p.id,trade:t,agency:ag||'',by:by==null||isNaN(by)?7:by}));
 
 /* drawings */

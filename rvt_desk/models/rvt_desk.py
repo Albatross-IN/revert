@@ -79,6 +79,8 @@ class RvtDesk(models.AbstractModel):
             "tr": agency.rvt_trade_ids.mapped("code"),
             "lang": LANG_OUT.get(agency.lang, "en"),
             "people": [{"id": p.id, "n": p.name, "ph": p.phone or ""} for p in people],
+            # archived: kept so earlier projects still show its name; never offered to choose
+            "arch": not agency.active,
         }
 
     # ------------------------------------------------------------------
@@ -104,10 +106,11 @@ class RvtDesk(models.AbstractModel):
                 "id": p.id, "n": p.name, "kind": p.site_kind,
                 "e": [[l.entity_type_id.name, l.count, l.number_from] for l in p.line_ids],
             } for p in env["rvt.site.preset"].sudo().search([])],
+            # archived ones too (Setup lists them to restore); onboarding proposes only the others
             "dtypes": [{
                 "id": d.id, "code": d.code, "n": d.name, "t": d.trade_id.code or "",
-                "client": d.for_client, "appr": d.needs_client_approval, "off": d.due_offset,
-            } for d in env["rvt.drawing.type"].sudo().search([])],
+                "client": d.for_client, "appr": d.needs_client_approval, "off": d.due_offset, "arch": not d.active,
+            } for d in env["rvt.drawing.type"].sudo().with_context(active_test=False).search([])],
         }
 
     # ------------------------------------------------------------------
@@ -273,7 +276,8 @@ class RvtDesk(models.AbstractModel):
         today = self.env["rvt.config"].today()
         off = lambda date: (date - today).days if date else None
         config = self.env["rvt.config"].get()
-        agencies = self.env["res.partner"].sudo().search([("rvt_is_agency", "=", True)], order="name")
+        agencies = self.env["res.partner"].sudo().with_context(active_test=False).search(
+            [("rvt_is_agency", "=", True)], order="active desc, name")
         projects = self._visible_projects(Project.search([], order="rvt_onboarded desc, id"))
         reviewer = self._is_reviewer()
         if reviewer:
@@ -403,6 +407,8 @@ class RvtDesk(models.AbstractModel):
             raise UserError(self.env._("Choose the project and the trade."))
         project.check_access("read")
         agency_id = _num(a.get("agency"))
+        if agency_id and not self.env["res.partner"].sudo().browse(agency_id).active:
+            raise UserError(self.env._("This agency is archived. Restore it in Setup › Agencies, or choose another."))
         today = self.env["rvt.config"].today()
         vals = {"agency_id": agency_id}
         if agency_id:
@@ -509,8 +515,8 @@ class RvtDesk(models.AbstractModel):
         return {}
 
     def _op_dtype_flag(self, a):
-        self._check_owner()
-        dtype = self.env["rvt.drawing.type"].browse(int(a.get("id") or 0)).exists()
+        self._check_master_lists()
+        dtype = self.env["rvt.drawing.type"].sudo().with_context(active_test=False).browse(int(a.get("id") or 0)).exists()
         if dtype and a.get("flag") in ("client", "appr"):
             if a["flag"] == "client":
                 dtype.write({"for_client": not dtype.for_client,

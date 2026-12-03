@@ -64,7 +64,8 @@ class ResUsers(models.Model):
         candidates = candidates.filtered(lambda p: e164(p.phone) == number)
         Project = self.env["project.project"].sudo()
         for person in candidates:
-            if person.commercial_partner_id.rvt_is_agency:
+            # an archived agency (Setup › Agencies) signs in no more
+            if person.commercial_partner_id.rvt_is_agency and person.commercial_partner_id.active:
                 return person, "agency"
         for person in candidates:
             if Project.search_count([("rvt_onboarded", "=", True), ("rvt_client_contact_ids", "in", person.ids)]):
