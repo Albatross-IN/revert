@@ -25,7 +25,7 @@ function applySnapshot(s){LIVE.sig=JSON.stringify(s);const m=s.masters,fill=(a,b
  const t=new Date(),h=t.getHours();NOW=((h%12)||12)+':'+String(t.getMinutes()).padStart(2,'0')+(h<12?' am':' pm');
  const seq=DB&&DB.seq&&DB.seq.ptid>=LOCAL0?DB.seq:localSeq();
  DB=Object.assign(seed(),{seq,set:s.set,staff:s.staff,agencies:s.agencies,projects:s.projects,drawings:s.drawings,visits:s.visits,points:s.points,bills:s.bills,wa:s.wa,notes:s.notes||[],
-  features:s.features,mytasks:s.mytasks,today:s.today,company:s.company,prefix:s.prefix,admin:s.admin});
+  features:s.features,mytasks:s.mytasks,today:s.today,company:s.company,prefix:s.prefix,admin:s.admin,acts:s.acts||[]});
  DB.projects.forEach(p=>{if(p.pic)p.pic.noDwg=p.pic.noDwg.map(x=>p.lines.find(l=>l.id===x.id)).filter(Boolean)});
  UI.user=s.me;document.documentElement.dataset.nof=Object.keys(s.features).filter(k=>!s.features[k]).join(' ')}
 
@@ -57,6 +57,14 @@ wrapOP('dtSave',(x,o)=>sync('dtype_save',{id:/^\d+$/.test(String(o.id))?+o.id:''
 wrapOP('dtArch',(x,id,on)=>sync('dtype_archive',{id,on:!!on}));
 wrapOP('agSave',(g,o)=>sync('agency_save',{id:/^a\d+$/.test(String(o.id))?o.id:'',name:o.n,trades:o.tr,lang:o.lang,people:o.people.map(p=>({id:p.id||'',n:p.n,ph:p.ph}))}));
 wrapOP('agArch',(g,id,on)=>sync('agency_archive',{id,on:!!on}));
+/* Home › Action required (4 Dec 2026): each card is an activity on the server; a new card's id follows the server's */
+wrapOP('actSave',(x,o)=>sync('act_save',{id:o.id||'',t:o.t,tx:o.tx,ck:o.ck,due:o.due,to:o.to,ty:o.ty,col:o.col,pin:!!o.pin,link:o.link?{k:o.link.k,id:o.link.id}:null},x.id));
+wrapOP('actDone',(x,id,fb,nx)=>sync('act_done',{id,fb:fb||'',nx:nx==null?null:nx}));
+wrapOP('actReopen',(x,id)=>sync('act_reopen',{id}));
+wrapOP('actDel',(r,id)=>sync('act_delete',{id}));
+wrapOP('actPin',(x,id,on)=>sync('act_pin',{id,on:!!on}));
+wrapOP('actCol',(x,id,col)=>sync('act_colour',{id,col:col||''}));
+wrapOP('actCheck',(x,id,i,on)=>sync('act_check',{id,i,on:!!on}));
 wrapOP('assign',(r,p,t,ag,by)=>sync('assign',{project:p.id,trade:t,agency:ag||'',by:by==null||isNaN(by)?7:by}));
 
 /* drawings */

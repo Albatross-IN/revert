@@ -241,3 +241,30 @@ function ptChat(x,dev,L){L=L||'en';const T=k=>tr(k,L),f=dev.f,mine=dev.id==='age
   ${rec?`<div class="pmrec"><i class="recdot"></i><b class="mono" data-rec>${secsTxt(VOICE.secs)}</b><span class="m">${T('pm_rec')}</span>${Bt(T('pm_cancel'),'voicecancel',x.id,'sm ghost')}${Bt(T('pm_send'),'voicestop',x.id,'sm gold','send')}</div>`
    :`<div class="pmin"><button type="button" class="ib pmpic ${f.pm_photo?'on':''}" data-a="tog" data-v="pm_photo" aria-pressed="${!!f.pm_photo}" aria-label="${esc(T('pm_photo'))}">${f.pm_photo&&pickedImg('pm_photo')?pickedTag('pm_photo'):ic(f.pm_photo?'check':'cam')}</button>
     ${fin(dev,'pm_text',T('pm_type'))}<button type="button" class="ib pmmic" data-a="voicestart" data-v="${x.id}" aria-label="${esc(T('pm_voice'))}" title="${esc(T('pm_voice'))}">${ic('mic')}</button><button type="button" class="ib pmgo" data-a="pmsend" data-v="${x.id}" aria-label="${esc(T('pm_send'))}" title="${esc(T('pm_send'))}">${ic('send')}</button></div>`}</div>`}
+
+/* ---------- Home › Action required: the Keep-style cards ---------- */
+const fta=(dev,k,ph,rows)=>`<textarea class="inp ta" id="${dev.id}_${k}" data-m="${k}" rows="${rows||3}" placeholder="${esc(ph||'')}">${esc(dev.f[k]==null?'':dev.f[k])}</textarea>`;
+const LKI={project:'folder',task:'folder',drawing:'dwg',agency:'users',client:'user',contact:'user',other:'link'};
+function actWho(x){const u=UI.user;if(x.to===u&&x.by===u)return '';const mine=x.to===u,o=stf(mine?x.by:x.to),n=o.id?o.n:((mine?x.byn:x.ton)||'Office');
+ return `<span class="kc-who" title="${mine?'Given by ':'Given to '}${esc(o.full||n)}">${av(n,'sm')}<span>${mine?'from':'to'} ${esc(String(n).split(' ')[0])}</span></span>`}
+/* one card, a row as in To do: what, when, about what, for whom; Edit for the one who made it, Done for both */
+function actCard(x,dev){const late=!x.done&&x.due<0,ck=x.ck||[],on=ck.filter(c=>c.on).length,who=actWho(x);
+ const when=x.done?`<span class="c-ok">done${x.doneOn!=null?' '+esc(dueW(x.doneOn)):''}</span>`:`<span class="${dueCls(x.due)}">${late?'late · ':''}${esc(dueW(x.due))}</span>`;
+ const meta=(x.link?`<button type="button" class="kc-lk" data-a="actlink" data-v="${esc(x.id)}" title="${esc(x.link.url||x.link.n)}">${ic(LKI[x.link.k]||'link')}<span>${esc(x.link.n)}</span></button>`:'')
+  +(ck.length?`<span class="kc-ckn ${on===ck.length?'c-ok':''}" title="Checklist">${ic('list')}${on}/${ck.length}</span>`:'')+who;
+ return `<article class="todo kc ${x.col?'k-'+x.col:''} ${x.done?'done':''} ${x.pin&&!x.done?'pinned':''}" data-a="actopen" data-v="${esc(x.id)}" tabindex="0" aria-label="${esc(x.t||x.tx||actTy(x))}">
+  <span class="mi kmi">${ic(actIc(x))}</span>
+  <div class="m"><div class="lbl">${esc(actTy(x))} · ${when}</div>${x.t?`<h4>${esc(x.t)}</h4>`:''}${x.tx?`<p class="kc-tx">${esc(x.tx)}</p>`:''}
+   ${x.done&&x.fb?`<p class="kc-fb">${ic('check')}<span>${esc(x.fb)}</span></p>`:''}${meta?`<div class="kc-f">${meta}</div>`:''}</div>
+  <div class="r">${x.done?'':`<button type="button" class="kc-pin" data-a="actpin" data-v="${esc(x.id)}" aria-pressed="${!!x.pin}" aria-label="${x.pin?'Unpin':'Pin to the top'}" title="${x.pin?'Unpin':'Pin to the top'}">${ic('tack')}</button>`}${x.ed&&!x.done?`<button type="button" class="ib sm kc-ed" data-a="actedit" data-v="${esc(x.id)}" aria-label="Edit" title="Edit">${ic('edit')}</button>`:''}${x.done?Bt('Open again','actreopen',x.id,'sm ghost','refresh'):Bt('Done','actdone',x.id,'sm gold','check')}</div>
+ </article>`}
+/* the block on Home: the quick note line, the filters, the cards. cap: how many before "Show all"; full: its own screen (phone) */
+function actBlock(dev,cap,full){const u=UI.user,all=(DB.acts||[]).filter(actMine),open=all.filter(x=>!x.done),f=['all','me','gave','done'].includes(dev.f.kf)?dev.f.kf:'all',list=actsOf(f);
+ const n={all:open.length,me:open.filter(x=>x.to===u).length,gave:open.filter(x=>x.to!==u&&x.by===u).length,done:all.filter(x=>x.done).length};
+ const lim=cap&&!dev.f.kall?cap:1e9,sh=list.slice(0,lim),sp=sh.filter(x=>x.pin&&!x.done),so=sh.filter(x=>!(x.pin&&!x.done)),grid=xs=>`<div class="kgrid">${xs.map(x=>actCard(x,dev)).join('')}</div>`;
+ const due=open.filter(x=>x.to===u&&x.due<=0).length;
+ return `<section class="kblk">${full?'':`<div class="sech"><h3>Action required</h3>${due?pill(due+' due','bad'):''}<span class="kgap"></span>${Bt('New','actnew','','sm','plus')}</div>`}
+  <div class="kq"><input class="inp" id="${dev.id}_kq" data-m="kq" value="${esc(dev.f.kq||'')}" placeholder="Take a note…" autocomplete="off" enterkeyhint="done"><button type="button" class="ib sm" data-a="actnew" data-v="list" aria-label="New list" title="New list">${ic('list')}</button><button type="button" class="btn sm gold" data-a="actquick" title="Adds it for today, for you">${ic('plus')}<span>Add</span></button></div>
+  <div class="chips scroll kf">${[['all','All'],['me','For me'],['gave','I gave'],['done','Done']].map(c=>`<button type="button" class="chip" data-a="set" data-v="kf=${c[0]}" aria-pressed="${f===c[0]}">${c[1]}<b>${n[c[0]]}</b></button>`).join('')}</div>
+  ${list.length?(sp.length&&so.length?`<div class="lbl kl">${ic('tack')}Pinned</div>${grid(sp)}<div class="lbl kl">Others</div>${grid(so)}`:grid(sh)):`<div class="card kempty">${empty(f==='done'?'Nothing done in the last 30 days.':f==='gave'?'You have not given anyone a card yet.':f==='me'?'Nothing for you. Write a note above to add one.':'Nothing here yet. Write a note above: Enter adds it for today.','edit')}</div>`}
+  ${list.length>lim?`<button type="button" class="btn ghost blk sm kall" data-a="actall">${ic('down')}<span>Show all ${list.length}</span></button>`:cap&&dev.f.kall&&list.length>cap?`<button type="button" class="btn ghost blk sm kall" data-a="actall">${ic('chev')}<span>Show fewer</span></button>`:''}</section>`}

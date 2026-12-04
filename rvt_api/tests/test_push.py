@@ -68,6 +68,29 @@ class TestPush(ApiCase):
         self.assertEqual({k: push_["data"][k] for k in ("event", "pt", "pid")},
                          {"event": "point_msg", "pt": "pt%s" % self.point.id, "pid": str(self.project.id)})
 
+    def test_action_required_cards(self):
+        """4 Dec 2026: a card given to someone reaches their phone at once, and again the morning it is due."""
+        self.device(self.designer, "tok-designer")
+        self.device(self.coordinator, "tok-coordinator", uid="phone-2")
+        Desk = self.env["rvt.desk"]
+        made = Desk.with_user(self.coordinator).op("act_save", {"t": "Send the ceiling detail", "to": "s%s" % self.designer.id, "due": 0})
+        Desk.with_user(self.coordinator).op("act_save", {"t": "My own", "due": 0})
+        self.deliver()
+        self.assertEqual([p["tokens"] for p in self.sent], [["tok-designer"]], "a card for oneself is no message")
+        self.assertIn("gave you: Send the ceiling detail", self.sent[0]["body"])
+        self.assertEqual({k: self.sent[0]["data"][k] for k in ("event", "act")}, {"event": "act_given", "act": made["id"]})
+        self.sent.clear()
+        Desk._cron_act_due()
+        self.deliver()
+        self.assertEqual(sorted(p["tokens"][0] for p in self.sent), ["tok-coordinator", "tok-designer"])
+        self.assertTrue(all(p["body"].startswith("Due today: ") for p in self.sent))
+        # the person's "Reminders" switch silences both
+        self.sent.clear()
+        self.designer.partner_id.sudo().rvt_push_reminders = False
+        Desk.with_user(self.coordinator).op("act_save", {"t": "Another", "to": "s%s" % self.designer.id, "due": 1})
+        self.deliver()
+        self.assertFalse(self.sent)
+
     def test_an_agency_person_with_the_app(self):
         ICP = self.env["ir.config_parameter"].sudo()
         ICP.set_bool("database.is_neutralized", True)  # a test copy hands out the sign-in code in its answer

@@ -360,7 +360,7 @@ function boot(){const root=document.getElementById('app'),html=document.document
  root.addEventListener('input',e=>{const el=e.target,dev=devOf(el);if(el.dataset.m)dev.f[el.dataset.m]=el.value;if(el.dataset.mo&&dev.ob)setPath(dev.ob,el.dataset.mo,el.value);queueSave();if(el.dataset.ri&&!e.isComposing)render()});
  root.addEventListener('change',e=>{const el=e.target,dev=devOf(el);if(el.dataset.top){UI[el.dataset.top]=/^\d+$/.test(el.value)?+el.value:el.value;if(el.dataset.top!=='user'){UI.devs.agency.stack=[{s:'home'}];UI.devs.client.stack=[{s:'home'}]}if(el.dataset.top==='agency')UI.lang.agency=agOf(el.value).lang;return render()}
   if(el.dataset.ui){dev[el.dataset.ui]=el.value;return render()}if(el.dataset.r)render()});
- root.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){const id=e.target.id||'';const b=id.endsWith('_m_text')?'addpt':id.endsWith('_aq')?'aask':/_th_/.test(id)?'thsend':null;if(b){const box=e.target.closest('.composer,.qa'),btn=box&&box.querySelector(`[data-a="${b}"]`);if(btn){e.preventDefault();btn.click()}}
+ root.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){const id=e.target.id||'';const b=id.endsWith('_m_text')?'addpt':id.endsWith('_aq')?'aask':/_th_/.test(id)?'thsend':id.endsWith('_kq')?'actquick':/_ar_ck_\d+$/.test(id)?'arckadd':null;if(b){const box=e.target.closest('.composer,.qa,.kq,.ckl'),btn=box&&box.querySelector(`[data-a="${b}"]`);if(btn){e.preventDefault();btn.click()}}
    /* Enter on a date typed in the calendar uses it; Enter on what has to change sends it back */
    const own=id.endsWith('_cal_t')?'.calw .use':id.endsWith('_pc_note')?'.ovl [data-a="dochange"]':null,ob=own&&e.target.closest('.dlg')&&e.target.closest('.dlg').querySelector(own);if(ob){e.preventDefault();ob.click()}}
   if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('g[data-a]')){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}))}});
@@ -372,3 +372,42 @@ function boot(){const root=document.getElementById('app'),html=document.document
  if(back){UI.restored=true;if(Object.values(UI.devs).some(d=>d.signed))toast('Welcome back. Everything is where you left it.')}
  if(!back)intro();
  render();BOOT=false}
+
+/* ---------- Home › Action required: the buttons ---------- */
+Object.assign(A,{
+ actnew(v,el,dev){actForm(dev,null,{list:v==='list',t:(dev.f.kq||'').trim()});dev.f.kq='';openSheet(dev,'act',{});UI.focus=dev.id+(v==='list'?'_ar_ck_0':'_ar_t')},
+ actopen(v,el,dev){const x=actOf(v);if(!x)return;openSheet(dev,'actv',{id:x.id})},
+ /* only the one who made a card changes it (the server says the same) */
+ actedit(v,el,dev){const x=actOf(v);if(!x)return;if(!x.ed)return toast('Only '+actName(x.by,x.byn)+', who made this card, can change it.','wait');actForm(dev,x);openSheet(dev,'act',{id:x.id})},
+ /* Keep's "Take a note…": Enter (or Add) puts it on the board at once, for today, for oneself */
+ actquick(v,el,dev){const t=(dev.f.kq||'').trim();if(!t)return A.actnew('',el,dev);OP.actSave({t,tx:'',ck:[],due:0,to:UI.user,ty:'todo',col:'',pin:false,link:null});dev.f.kq='';if(dev.f.kf==='gave'||dev.f.kf==='done')dev.f.kf='all';UI.focus=dev.id+'_kq';toast('Added for today. Tap the card to give it a date, a person or a list.')},
+ actsave(v,el,dev){const f=dev.f,ck=[];for(let i=0;i<(+f.ar_ckn||0);i++){const t=String(f['ar_ck_'+i]||'').trim();if(t)ck.push({t,on:!!f['ar_ckon_'+i]})}
+  const t=String(f.ar_t||'').trim(),tx=String(f.ar_tx||'').trim();if(!t&&!tx&&!ck.length)return toast('Write what needs doing.','wait');
+  const due=dueOf(f,'ar_due');if(isNaN(due))return toast(DMYHINT,'wait');
+  const x=v?actOf(v):null;let link=null;if(f.ar_lk==='keep')link=x?x.link:null;else if(f.ar_lk){link=actLink(f.ar_lk,f.ar_lid);if(!link)return toast('Choose what it is about, or tap Nothing.','wait')}
+  const r=OP.actSave({id:v||'',t,tx,ck,due,to:f.ar_to||UI.user,ty:f.ar_ty||'todo',col:f.ar_col||'',pin:!!f.ar_pin,link});
+  if(x&&!!x.pin!==!!f.ar_pin)OP.actPin(r.id,!!f.ar_pin);else if(!x&&f.ar_pin)OP.actPin(r.id,true);
+  dev.sheet=null;const other=f.ar_to&&f.ar_to!==UI.user;if(!x&&(dev.f.kf==='done'||(other&&dev.f.kf==='me')||(!other&&dev.f.kf==='gave')))dev.f.kf='all';
+  toast(x?'Saved.':other?'Given to '+stf(f.ar_to).n+'. They get a notification on their phone.':'Added.')},
+ actdone(v,el,dev){if(!actOf(v))return;dev.f.ad_fb='';dev.f.ad_nx='1';delete dev.f.ad_nx_c;delete dev.f.ad_nx_t;openSheet(dev,'actd',{id:v});UI.focus=dev.id+'_ad_fb'},
+ actfin(v,el,dev){OP.actDone(v,String(dev.f.ad_fb||'').trim(),null);dev.sheet=null;toast('Done. It stays under Done for 30 days.')},
+ actfinnx(v,el,dev){const nx=dueOf(dev.f,'ad_nx');if(isNaN(nx))return toast(DMYHINT,'wait');OP.actDone(v,String(dev.f.ad_fb||'').trim(),nx);dev.sheet=null;toast('Done. It comes back '+(nx===1?'tomorrow':'on '+fd(nx))+'.')},
+ actreopen(v,el,dev){OP.actReopen(v);dev.sheet=null;toast('Open again.')},
+ actdel(v,el,dev){if(!dev.f.ar_del){dev.f.ar_del=true;return}OP.actDel(v);dev.sheet=null;toast('Deleted.')},
+ actpin(v,el,dev){const x=actOf(v);if(x)OP.actPin(v,!x.pin)},
+ actpal(v,el,dev){dev.f.kpal=dev.f.kpal===v?'':v},
+ actcol(v,el,dev){const i=v.lastIndexOf('|');OP.actCol(v.slice(0,i),v.slice(i+1));dev.f.kpal=''},
+ actck(v,el,dev){const i=v.lastIndexOf('|'),id=v.slice(0,i),k=+v.slice(i+1),x=actOf(id);if(x&&x.ck[k])OP.actCheck(id,k,!x.ck[k].on)},
+ actall(v,el,dev){if(dev.phone)dev.stack.push({s:'acts'});else dev.f.kall=!dev.f.kall},
+ /* what a card is about: its screen here; in the back office on the desk when there is no screen for it */
+ actlink(v,el,dev){const x=actOf(v),l=x&&x.link;if(!l)return;dev.sheet=null;
+  if(l.k==='drawing'&&dOf(l.id))return openDwg(dev,l.id);
+  if(['project','task','client'].includes(l.k)&&l.pid&&pOf(l.pid))return openProj(dev,l.pid,l.k==='client'?'client':l.k==='task'?'tasks':'picture');
+  if(l.k==='agency'&&!dev.phone&&canSec('setup')){dev.sec='setup';dev.stab='agencies';return}
+  if(!dev.phone&&l.url){window.open(l.url,'_blank','noopener');return}
+  toast('Open it on the desk.','wait')},
+ arckadd(v,el,dev){const i=+dev.f.ar_ckn||0;dev.f['ar_ck_'+i]='';dev.f['ar_ckon_'+i]=false;dev.f.ar_ckn=i+1;UI.focus=dev.id+'_ar_ck_'+i},
+ arckdel(v,el,dev){const f=dev.f,n=+f.ar_ckn||0,k=+v;for(let i=k;i<n-1;i++){f['ar_ck_'+i]=f['ar_ck_'+(i+1)];f['ar_ckon_'+i]=f['ar_ckon_'+(i+1)]}delete f['ar_ck_'+(n-1)];delete f['ar_ckon_'+(n-1)];f.ar_ckn=Math.max(0,n-1)},
+});
+/* choosing another kind of "About" clears the record chosen for the previous kind */
+{const set0=A.set;A.set=function(v,el,dev){const r=set0.apply(A,arguments);if(String(v).startsWith('ar_lk='))dev.f.ar_lid='';return r}}

@@ -240,3 +240,59 @@ SHEETS.pmphoto=(dev,s)=>{const x=ptOf(s.pt),m=x&&(x.msgs||[]).find(y=>y.id===s.i
 SHEETS.storagedel=(dev,s)=>{const fs=(STORE.files[s.pid]||[]).filter(x=>dev.f['st_'+x.id]),size=fs.reduce((n,x)=>n+x.size,0),p=((STORE.sum&&STORE.sum.projects)||[]).find(x=>x.id===s.pid)||{name:''};
  return {title:'Remove '+plural(fs.length,'file'),sub:esc(p.name)+' · frees '+mb(size),body:`<p>The files go for good: they cannot be brought back. The points, messages, drawings and bills they belong to stay, and the project's history records who removed how much.</p><div class="chips ro">${STK.filter(k=>fs.some(x=>x.k===k[0])).map(k=>`<span class="chip">${k[1]} · ${fs.filter(x=>x.k===k[0]).length}</span>`).join('')}</div>`,foot:cancelB()+Bt('Remove','dostoragedel',s.pid,'bad','x')}};
 
+
+/* ---------- Home › Action required: make or change a card ---------- */
+/* the clients a card can be about: each site's client and its contacts → [id, label, site id, name] */
+function clientOpts(){const seen=new Set(),out=[];myProjects().forEach(p=>{const c=p.client||{};
+ [[c.id,c.n],...(c.contacts||[]).map(x=>[x.id,x.n])].forEach(([id,n])=>{if(id&&n&&!seen.has(String(id))){seen.add(String(id));out.push([id,n+' · '+p.name,p.id,n])}})});return out}
+function actLink(k,id){if(k==='project'){const p=pOf(id);return p?{k,id:p.id,pid:p.id,n:p.name}:null}
+ if(k==='drawing'){const d=dOf(id);return d?{k,id:d.id,pid:d.pid,n:sheetNo(d)+' '+d.title}:null}
+ if(k==='agency'){const a=agOf(id);return a?{k,id:a.id,pid:false,n:a.n}:null}
+ if(k==='client'){const o=clientOpts().find(c=>String(c[0])===String(id));return o?{k,id:o[0],pid:o[2],n:o[3]}:null}return null}
+function actForm(dev,x,o){o=o||{};const f=dev.f;Object.keys(f).filter(k=>/^ar_/.test(k)).forEach(k=>delete f[k]);
+ if(x){Object.assign(f,{ar_t:x.t||'',ar_tx:x.tx||'',ar_to:x.to||UI.user,ar_ty:x.ty||'todo',ar_col:x.col||'',ar_pin:!!x.pin,ar_due:String(x.due),ar_ckn:(x.ck||[]).length});
+  (x.ck||[]).forEach((c,i)=>{f['ar_ck_'+i]=c.t;f['ar_ckon_'+i]=!!c.on});if(![0,1,7].includes(x.due)){f.ar_due_c=true;f.ar_due_t=fdmy(x.due)}
+  const l=x.link;f.ar_lk=!l?'':['project','drawing','agency','client'].includes(l.k)?l.k:'keep';f.ar_lid=l?String(l.id):''}
+ else{Object.assign(f,{ar_t:o.t||'',ar_tx:'',ar_to:UI.user,ar_ty:'todo',ar_col:'',ar_pin:false,ar_due:'0',ar_ckn:o.list?2:0,ar_lk:'',ar_lid:''});if(o.list){f.ar_ck_0='';f.ar_ck_1=''}}}
+SHEETS.act=(dev,s)=>{const f=dev.f,x=s.id?actOf(s.id):null,u=UI.user,n=+f.ar_ckn||0,lk=f.ar_lk||'';
+ const opts={project:myProjects().map(p=>[p.id,p.name]),drawing:DB.drawings.filter(d=>myPids().includes(d.pid)).map(d=>[d.id,sheetNo(d)+' '+d.title+' · '+(pOf(d.pid)||{name:''}).name]),
+  agency:DB.agencies.filter(a=>!a.arch).sort((a,b)=>a.n.localeCompare(b.n)).map(a=>[a.id,agLbl(a)]),client:clientOpts().map(c=>[c[0],c[1]])}[lk];
+ const kinds=[['','Nothing',''],['project','A site','folder'],['drawing','A drawing','dwg'],['agency','An agency','users'],['client','A client','user']];
+ if(x&&x.link&&lk==='keep')kinds.push(['keep',x.link.n,LKI[x.link.k]||'link']);
+ const tys=[['todo','To-do','check'],['call','Call','phone'],['meet','Meeting','users'],['mail','E-mail','send']];if(x&&!ATY[x.ty]||x&&x.ty==='doc')tys.push([x.ty,actTy(x),actIc(x)]);
+ const people=[[u,'Me · '+(me().full||me().n)],...DB.staff.filter(p=>p.id!==u).map(p=>[p.id,p.full||p.n])];
+ const given=x&&x.by&&x.by!==u?(stf(x.by).id?stf(x.by).full||stf(x.by).n:x.byn):'';
+ const url=x&&x.link&&x.link.url;
+ return {title:x?'Edit card':'New card',sub:x?(given?'Given by '+given:'Yours')+(x.at!=null&&x.at<0?' · '+fd(x.at):'')+(x.to!==u?' · for '+(stf(x.to).id?stf(x.to).n:x.ton):''):'Like a note: a title, a few lines, a list. Only you and the person it is for see it.',
+ body:`<div class="kfm ${f.ar_col?'k-'+f.ar_col:''}">${fin(dev,'ar_t','Title')}${fta(dev,'ar_tx','Take a note…',3)}
+   <div class="ckl">${Array.from({length:n},(_,i)=>`<div class="ckrow"><button type="button" class="kc-cb" data-a="tog" data-v="ar_ckon_${i}" aria-pressed="${!!f['ar_ckon_'+i]}" aria-label="Tick"><i class="box">${ic('check')}</i></button>${fin(dev,'ar_ck_'+i,'List item')}<button type="button" class="ib sm" data-a="arckdel" data-v="${i}" aria-label="Remove the line">${ic('x')}</button></div>`).join('')}
+    <button type="button" class="btn sm ghost" data-a="arckadd">${ic('plus')}<span>${n?'Add a line':'Add a checklist'}</span></button></div></div>
+  ${fld('When',dueChips(dev,'ar_due',[[0,'Today'],[1,'Tomorrow'],[7,'In a week']],'scroll'))}
+  ${fld('For',fsel(dev,'ar_to',people),'Someone else gets a notification on their phone at once, and again on the morning it is due.')}
+  ${fld('Kind',chips(dev,'ar_ty',tys,'scroll'))}
+  ${fld('About (optional)',chips(dev,'ar_lk',kinds,'scroll')+(opts?(opts.length?fsel(dev,'ar_lid',opts,'Choose'):`<p class="mu f12">Nothing to choose here.</p>`):''),url?'In the back office: '+url:'The card opens it, and the back office shows the activity on it.')}
+  <div class="fld"><label>Colour</label><div class="kpal">${['',...ACOL].map(c=>`<button type="button" class="kdot ${c?'k-'+c:'k-none'}" data-a="set" data-v="ar_col=${c}" aria-pressed="${(f.ar_col||'')===c}" aria-label="${c||'No colour'}" title="${c||'No colour'}"></button>`).join('')}</div></div>
+  <div class="sw-rows"><button type="button" class="sw-row" data-a="tog" data-v="ar_pin" aria-pressed="${!!f.ar_pin}"><i class="switch"></i><div><b>Pin to the top</b><small>only on your own board</small></div></button></div>
+  ${url&&!dev.phone?`<p class="mu f12 klink">${ic('link')}<a href="${esc(url)}" target="_blank" rel="noopener" class="mono">${esc(url)}</a></p>`:''}`,
+ foot:(x?`<button type="button" class="btn ghost bad" data-a="actdel" data-v="${esc(x.id)}">${ic('x')}<span>${f.ar_del?'Delete for good?':'Delete'}</span></button>`:'')+cancelB()
+  +Bt(x?'Save':'Add','actsave',x?x.id:'','gold','check')}};
+/* a card as it reads: the checklist ticks here; Edit only for the one who made it; Done for both */
+const actName=(id,n)=>{const o=stf(id);return o.id?o.full||o.n:(n||'Office')};
+SHEETS.actv=(dev,s)=>{const x=actOf(s.id),u=UI.user;if(!x)return {title:'Action required',body:`<div class="card">${empty('That card is not there any more.')}</div>`,foot:cancelB()};
+ const ck=x.ck||[],late=!x.done&&x.due<0,url=x.link&&x.link.url;
+ const when=x.done?`<span class="c-ok">${ic('check')} done${x.doneOn!=null?' '+esc(dueW(x.doneOn)):''}</span>`:`<span class="${dueCls(x.due)}"><b>${late?'late · ':''}${esc(dueW(x.due))}</b> · ${esc(fd(x.due))}</span>`;
+ return {title:actTy(x)+(x.done?' · done':''),sub:x.by===u?(x.to===u?'Yours':'You gave it'):'Given by '+actName(x.by,x.byn),
+ body:`<div class="kfm kview ${x.col?'k-'+x.col:''}">${x.t?`<h3>${esc(x.t)}</h3>`:''}${x.tx?`<p class="kc-tx">${esc(x.tx)}</p>`:''}
+   ${ck.length?`<ul class="kc-ck">${ck.map((c,i)=>`<li><button type="button" class="kc-cb" data-a="actck" data-v="${esc(x.id)}|${i}" aria-pressed="${!!c.on}" aria-label="${c.on?'Untick':'Tick'}: ${esc(c.t)}"><i class="box">${ic('check')}</i></button><span class="${c.on?'on':''}">${esc(c.t)}</span></li>`).join('')}</ul>`:''}</div>
+  <dl class="kfacts"><dt>When</dt><dd>${when}</dd><dt>For</dt><dd>${x.to===u?'Me':esc(actName(x.to,x.ton))}</dd><dt>Given by</dt><dd>${x.by===u?'Me':esc(actName(x.by,x.byn))}</dd>
+   ${x.link?`<dt>About</dt><dd><button type="button" class="kc-lk" data-a="actlink" data-v="${esc(x.id)}">${ic(LKI[x.link.k]||'link')}<span>${esc(x.link.n)}</span></button></dd>`:''}</dl>
+  ${x.done&&x.fb?`<div class="note ok">${ic('check')}<span>${esc(x.fb)}</span></div>`:''}
+  ${!x.ed&&!x.done?`<p class="mu f12">Only ${esc(actName(x.by,x.byn))}, who made this card, can change it. You can ${ck.length?'tick the list and ':''}mark it done.</p>`:''}
+  ${url&&!dev.phone?`<p class="mu f12 klink">${ic('link')}<a href="${esc(url)}" target="_blank" rel="noopener" class="mono">${esc(url)}</a></p>`:''}`,
+ foot:(x.ed&&!x.done?Bt('Edit','actedit',x.id,'ghost','edit'):'')+cancelB()+(x.done?Bt('Open again','actreopen',x.id,'','refresh'):Bt('Done','actdone',x.id,'gold','check'))}};
+/* Done, with a note; or Done & reschedule: the same card again on the new day (the back office's "Done & Schedule Next") */
+SHEETS.actd=(dev,s)=>{const x=actOf(s.id);if(!x)return {title:'Done',body:`<div class="card">${empty('That card is not there any more.')}</div>`,foot:cancelB()};
+ return {title:'Mark done',sub:x.t||actTy(x),
+ body:`${fld('Note (optional)',fta(dev,'ad_fb','What was done, e.g. Sent the layout on WhatsApp',3),x.link?'It is also written on '+x.link.n+'.':'')}
+  ${fld('Reschedule to',dueChips(dev,'ad_nx',[[1,'Tomorrow'],[2,'In 2 days'],[7,'In a week']],'scroll'),'For Done & reschedule only: this one is marked done and the same card comes back on that day, for '+(x.to===UI.user?'you':actName(x.to,x.ton))+'.')}`,
+ foot:(dev.phone?'':cancelB())+Bt('Done & reschedule','actfinnx',x.id,'','refresh')+Bt('Done','actfin',x.id,'gold','check')}};

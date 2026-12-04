@@ -30,6 +30,8 @@ PREF_OF = {
     "mom_party_pdf": "points", "client_item": "points", "point_change": "points", "point_done": "points", "point_msg": "points",
     "bill_asked": "bills", "bill_returned": "bills", "bill_accepted": "bills", "bill_paid": "bills",
     "remind": "reminders", "point_due": "reminders",
+    # Home › Action required: a card given to the person, and the morning it is due
+    "act_given": "reminders", "act_due": "reminders",
 }
 # never on the notification bar: a sign-in code is for WhatsApp only; an invitation is for people without the app
 NOT_PUSHED = ("otp", "invite")
@@ -168,6 +170,8 @@ class RvtNotify(models.AbstractModel):
             data["pid"] = str(project.id)
         if rec._name == "rvt.point":
             data["pt"] = "pt%s" % rec.id
+        elif rec._name == "mail.activity":
+            data["act"] = "ac%s" % rec.id
         elif rec._name == "rvt.bill":
             data["bill"] = "b%s" % rec.id
         drawing = rec if rec._name == "rvt.drawing" else (

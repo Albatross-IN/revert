@@ -29,7 +29,7 @@ function deskToday(dev){const u=me(),it=todayFor(u),ps=myProjects(),on=ps.filter
  return `<div class="home"><div class="stack"><section class="ink hero"><div class="tbr"><span>${fdw(0)}</span><span>${roleLabel(u)}</span></div><h1 class="serif">${greet()}, <em>${esc(u.n)}</em></h1><p class="hnext">${summary(it)}</p>
     <div class="actbar">${it.length?`<button type="button" class="btn brz" data-a="startq">${ic('play')}<span>Start with the first · ${it.length}</span></button>`:''}${Bt('New project','onb','','oni','plus')}</div>
     ${street(ps,workShare,p=>p.onb?DB.points.filter(x=>x.pid===p.id&&x.st==='open').length+' open':'configure')}</section>
-   ${tasks?card('Hand-made tasks','<span class="mu f12">both ways stay</span>',`<div class="rows">${tasks}</div>`):''}</div>
+   ${actBlock(dev,8)}${tasks?card('Hand-made tasks','<span class="mu f12">both ways stay</span>',`<div class="rows">${tasks}</div>`):''}</div>
   <div class="stack"><div class="kpis">${kpi('To do',it.length,'c-gold')}${kpi('Blockers',pics.reduce((n,x)=>n+x.blockers.length,0),'c-bad')}${kpi('Open points',pics.reduce((n,x)=>n+x.progress.pt[2],0))}${kpi('To release',pics.reduce((n,x)=>n+x.progress.dr[1]-x.progress.dr[0],0),'c-work')}</div>
    <div class="sech"><h3>To do</h3></div>${todoList(dev,it)}${weekLine(u)}</div>
   <aside class="stack"><div class="sech"><h3>${has(u,'coordinator')?'My sites':'Sites'}</h3>${Bt('New','onb','','sm','plus')}</div>${ps.map(p=>siteCard(p,null,'wide')).join('')}</aside></div>`}

@@ -332,3 +332,32 @@ const VOICE={on:false,pt:null,secs:0,rec:null,chunks:[],stream:null,timer:null,t
    const r=new FileReader();r.onload=()=>done({b64:String(r.result).split(',')[1]||'',mime:blob.type||'audio/webm',secs:Math.max(1,Math.round(secs)),url:URL.createObjectURL(blob)});r.readAsDataURL(blob)};
   try{rec.stop()}catch(e){this.reset()}},
  reset(){try{(this.stream&&this.stream.getTracks()||[]).forEach(t=>t.stop())}catch(e){}clearInterval(this.timer);Object.assign(this,{on:false,pt:null,secs:0,rec:null,chunks:[],stream:null,_done:null})}};
+
+/* ---------- Home › Action required (4 Dec 2026): cards like Google Keep's; on the server each card is a standard activity.
+   A person sees the cards given to them and the cards they gave someone; done ones stay under Done for 30 days. ---------- */
+IC.tack='<path d="M12 17v5"/><path d="M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2v.8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.8l-1.8-.9A2 2 0 0 1 15 10.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>';
+IC.pal='<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.9 1.8-1.9 0-.5-.2-.9-.5-1.3-.3-.3-.5-.8-.5-1.3 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4c0-4.4-4-7.7-9-7.7z"/><circle cx="7.5" cy="11.5" r="1.1"/><circle cx="10" cy="7.5" r="1.1"/><circle cx="14.5" cy="7.5" r="1.1"/>';
+const ACOL=['sand','sage','sky','rose','lilac','mint','lemon','clay'];
+const ATY={todo:['To-do','check'],call:['Call','phone'],meet:['Meeting','users'],mail:['E-mail','send'],doc:['Document','file']};
+const actOf=id=>(DB.acts||[]).find(x=>x.id===id);
+const actTy=x=>ATY[x.ty]?ATY[x.ty][0]:(x.tyn||'Activity');
+const actIc=x=>ATY[x.ty]?ATY[x.ty][1]:'clock';
+const actMine=x=>x.to===UI.user||x.by===UI.user;
+const actNo=x=>{const n=parseInt(String(x.id).slice(2),10);return isNaN(n)?1e12:n};
+/* the board: pinned first, then by date (late ones first), then the newest; done ones newest first */
+function actsOf(f){const u=UI.user,all=(DB.acts||[]).filter(actMine);
+ if(f==='done')return all.filter(x=>x.done).sort((a,b)=>((b.doneOn==null?-1e9:b.doneOn)-(a.doneOn==null?-1e9:a.doneOn))||(actNo(b)-actNo(a)));
+ return all.filter(x=>!x.done&&(f==='me'?x.to===u:f==='gave'?x.to!==u&&x.by===u:true)).sort((a,b)=>((b.pin?1:0)-(a.pin?1:0))||(a.due-b.due)||(actNo(b)-actNo(a)))}
+Object.assign(OP,{
+ actSave(o){let x=o.id?actOf(o.id):null;if(!x){x={id:'acn'+Date.now().toString(36),by:UI.user,at:0,done:false,doneOn:null,fb:'',pin:!!o.pin,ed:true};(DB.acts=DB.acts||[]).push(x)}
+  Object.assign(x,{t:o.t||'',tx:o.tx||'',ck:(o.ck||[]).filter(c=>String(c.t||'').trim()).map(c=>({t:String(c.t).trim(),on:!!c.on})),due:+o.due||0,to:o.to||UI.user,ty:o.ty||'todo',col:o.col||'',link:o.link||null});return x},
+ actDone(id,fb,nx){const x=actOf(id);if(!x)return x;
+  /* Done & reschedule: the same card again on the new day, given by the same person */
+  if(nx!=null)(DB.acts=DB.acts||[]).push(Object.assign({},x,{id:'acn'+Date.now().toString(36),due:+nx,at:0,ck:(x.ck||[]).map(c=>({...c})),done:false,doneOn:null,fb:''}));
+  Object.assign(x,{done:true,doneOn:0,fb:fb||''});return x},
+ actReopen(id){const x=actOf(id);if(x)Object.assign(x,{done:false,doneOn:null});return x},
+ actDel(id){DB.acts=(DB.acts||[]).filter(x=>x.id!==id)},
+ actPin(id,on){const x=actOf(id);if(x)x.pin=!!on;return x},
+ actCol(id,col){const x=actOf(id);if(x)x.col=col||'';return x},
+ actCheck(id,i,on){const x=actOf(id);if(x&&x.ck[i])x.ck[i].on=!!on;return x},
+});

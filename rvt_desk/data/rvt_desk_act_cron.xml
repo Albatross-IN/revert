@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- Every morning (about 8:30 in India): Home › Action required tells each person on their phone what is due that day. -->
+    <record id="cron_act_due" model="ir.cron">
+        <field name="name">Revert: action required, due today</field>
+        <field name="model_id" ref="rvt_desk.model_rvt_desk"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_act_due()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="nextcall" eval="(DateTime.now() + timedelta(days=1)).strftime('%Y-%m-%d 03:00:00')"/>
+        <field name="active" eval="True"/>
+    </record>
+</odoo>

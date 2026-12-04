@@ -70,8 +70,12 @@ const ACCK=[['allprojects','Every project'],['projects','Set up projects'],['gri
 const ACCROLE={owner:ACCK.map(x=>x[0]),principal:['allprojects','projects','grid','drawings','approve','mom','agencies','bills','money','setup'],designer:['grid','drawings','mom'],coordinator:['grid','drawings','mom','agencies']};
 const accOf=u=>u&&u.acc?u.acc:[...new Set(((u&&u.roles)||[]).flatMap(r=>ACCROLE[r]||[]))];
 const can=k=>accOf(me()).includes(k);
+/* who may change the drawing sets and the agencies: "Setup" or "Set up projects" */
+const canMasters=()=>can('setup')||can('projects');
+/* the greeting follows the clock: morning till 12, afternoon till 5 pm, then evening */
+const greet=()=>{const h=new Date().getHours();return h<12?'Good morning':h<17?'Good afternoon':'Good evening'};
 const canStorage=()=>{const u=me();return !!(u&&(has(u,'owner')||has(u,'principal')))||!!DB.admin};
-const canSec=s=>s==='bills'?can('bills')||can('money'):s==='setup'?can('setup')||can('agencies'):s==='storage'?canStorage():true;
+const canSec=s=>s==='bills'?can('bills')||can('money'):s==='setup'?can('setup')||can('projects')||can('agencies'):s==='storage'?canStorage():true;
 /* Storage (30 Nov 2026): what each site's files take. Kept apart from DB, which a refresh replaces; the desk fills it from the server */
 const STORE={sum:null,files:{}};let STORE_LOAD=null;
 const STK=[['photo','Photos'],['video','Videos'],['voice','Voice notes'],['drawing','Drawings'],['bill','Bills'],['file','Other files']];
@@ -230,6 +234,14 @@ const OP={
  /* the conversation on a point: a line, a photo or a voice note */
  pointSay(x,m){x.msgs=x.msgs||[];const o=Object.assign({id:'pm'+Date.now(),on:0,at:NOW,ts:Math.floor(Date.now()/1000),text:'',secs:0,file:m.k!=='text',pending:true},m);x.msgs.push(o);return o},
  /* a stage of a trade's work, offered on every line of the trade */
+ /* Setup › Drawing sets and Agencies (3 Dec 2026): add, change, archive and restore. Archived ones stay for the names on
+    earlier projects; they are never offered to choose. */
+ dtSave(o){let x=o.id!=null&&o.id!==''?DTYPES.find(d=>String(d.id)===String(o.id)):null;if(!x){x={id:'dt'+Date.now().toString(36),arch:false};DTYPES.push(x)}
+  Object.assign(x,{code:o.code,n:o.n,t:o.t||'',client:!!o.client,appr:!!(o.client&&o.appr),off:+o.off||0});return x},
+ dtArch(id,on){const x=DTYPES.find(d=>String(d.id)===String(id));if(x)x.arch=!!on;return x},
+ agSave(o){let g=o.id?agOf(o.id):null;if(!g){g={id:'a'+Date.now().toString(36),arch:false};DB.agencies.push(g)}
+  Object.assign(g,{n:o.n,tr:o.tr.slice(),lang:o.lang||'gu',people:o.people.map(p=>({id:p.id||null,n:p.n,ph:p.ph}))});return g},
+ agArch(id,on){const g=agOf(id);if(g)g.arch=!!on;return g},
  addPhase(t,n){const ph={id:'ph'+Date.now().toString(36),n};(PH[t]=PH[t]||[]).push(ph);return ph},
  delPhase(t,id){PH[t]=(PH[t]||[]).filter(x=>String(x.id)!==String(id));if(!PH[t].length)delete PH[t]},
  /* a finished site leaves the lists; it can be opened again */
@@ -333,6 +345,35 @@ const VOICE={on:false,pt:null,secs:0,rec:null,chunks:[],stream:null,timer:null,t
    const r=new FileReader();r.onload=()=>done({b64:String(r.result).split(',')[1]||'',mime:blob.type||'audio/webm',secs:Math.max(1,Math.round(secs)),url:URL.createObjectURL(blob)});r.readAsDataURL(blob)};
   try{rec.stop()}catch(e){this.reset()}},
  reset(){try{(this.stream&&this.stream.getTracks()||[]).forEach(t=>t.stop())}catch(e){}clearInterval(this.timer);Object.assign(this,{on:false,pt:null,secs:0,rec:null,chunks:[],stream:null,_done:null})}};
+
+/* ---------- Home › Action required (4 Dec 2026): cards like Google Keep's; on the server each card is a standard activity.
+   A person sees the cards given to them and the cards they gave someone; done ones stay under Done for 30 days. ---------- */
+IC.tack='<path d="M12 17v5"/><path d="M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2v.8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.8l-1.8-.9A2 2 0 0 1 15 10.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>';
+IC.pal='<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.9 1.8-1.9 0-.5-.2-.9-.5-1.3-.3-.3-.5-.8-.5-1.3 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4c0-4.4-4-7.7-9-7.7z"/><circle cx="7.5" cy="11.5" r="1.1"/><circle cx="10" cy="7.5" r="1.1"/><circle cx="14.5" cy="7.5" r="1.1"/>';
+const ACOL=['sand','sage','sky','rose','lilac','mint','lemon','clay'];
+const ATY={todo:['To-do','check'],call:['Call','phone'],meet:['Meeting','users'],mail:['E-mail','send'],doc:['Document','file']};
+const actOf=id=>(DB.acts||[]).find(x=>x.id===id);
+const actTy=x=>ATY[x.ty]?ATY[x.ty][0]:(x.tyn||'Activity');
+const actIc=x=>ATY[x.ty]?ATY[x.ty][1]:'clock';
+const actMine=x=>x.to===UI.user||x.by===UI.user;
+const actNo=x=>{const n=parseInt(String(x.id).slice(2),10);return isNaN(n)?1e12:n};
+/* the board: pinned first, then by date (late ones first), then the newest; done ones newest first */
+function actsOf(f){const u=UI.user,all=(DB.acts||[]).filter(actMine);
+ if(f==='done')return all.filter(x=>x.done).sort((a,b)=>((b.doneOn==null?-1e9:b.doneOn)-(a.doneOn==null?-1e9:a.doneOn))||(actNo(b)-actNo(a)));
+ return all.filter(x=>!x.done&&(f==='me'?x.to===u:f==='gave'?x.to!==u&&x.by===u:true)).sort((a,b)=>((b.pin?1:0)-(a.pin?1:0))||(a.due-b.due)||(actNo(b)-actNo(a)))}
+Object.assign(OP,{
+ actSave(o){let x=o.id?actOf(o.id):null;if(!x){x={id:'acn'+Date.now().toString(36),by:UI.user,at:0,done:false,doneOn:null,fb:'',pin:!!o.pin,ed:true};(DB.acts=DB.acts||[]).push(x)}
+  Object.assign(x,{t:o.t||'',tx:o.tx||'',ck:(o.ck||[]).filter(c=>String(c.t||'').trim()).map(c=>({t:String(c.t).trim(),on:!!c.on})),due:+o.due||0,to:o.to||UI.user,ty:o.ty||'todo',col:o.col||'',link:o.link||null});return x},
+ actDone(id,fb,nx){const x=actOf(id);if(!x)return x;
+  /* Done & reschedule: the same card again on the new day, given by the same person */
+  if(nx!=null)(DB.acts=DB.acts||[]).push(Object.assign({},x,{id:'acn'+Date.now().toString(36),due:+nx,at:0,ck:(x.ck||[]).map(c=>({...c})),done:false,doneOn:null,fb:''}));
+  Object.assign(x,{done:true,doneOn:0,fb:fb||''});return x},
+ actReopen(id){const x=actOf(id);if(x)Object.assign(x,{done:false,doneOn:null});return x},
+ actDel(id){DB.acts=(DB.acts||[]).filter(x=>x.id!==id)},
+ actPin(id,on){const x=actOf(id);if(x)x.pin=!!on;return x},
+ actCol(id,col){const x=actOf(id);if(x)x.col=col||'';return x},
+ actCheck(id,i,on){const x=actOf(id);if(x&&x.ck[i])x.ck[i].on=!!on;return x},
+});
 
 /* ---- draw.js ---- */
 /* The architect's graphics. Everything here is drawn from records, never decoration for its own sake:
@@ -650,6 +691,33 @@ function ptChat(x,dev,L){L=L||'en';const T=k=>tr(k,L),f=dev.f,mine=dev.id==='age
    :`<div class="pmin"><button type="button" class="ib pmpic ${f.pm_photo?'on':''}" data-a="tog" data-v="pm_photo" aria-pressed="${!!f.pm_photo}" aria-label="${esc(T('pm_photo'))}">${f.pm_photo&&pickedImg('pm_photo')?pickedTag('pm_photo'):ic(f.pm_photo?'check':'cam')}</button>
     ${fin(dev,'pm_text',T('pm_type'))}<button type="button" class="ib pmmic" data-a="voicestart" data-v="${x.id}" aria-label="${esc(T('pm_voice'))}" title="${esc(T('pm_voice'))}">${ic('mic')}</button><button type="button" class="ib pmgo" data-a="pmsend" data-v="${x.id}" aria-label="${esc(T('pm_send'))}" title="${esc(T('pm_send'))}">${ic('send')}</button></div>`}</div>`}
 
+/* ---------- Home › Action required: the Keep-style cards ---------- */
+const fta=(dev,k,ph,rows)=>`<textarea class="inp ta" id="${dev.id}_${k}" data-m="${k}" rows="${rows||3}" placeholder="${esc(ph||'')}">${esc(dev.f[k]==null?'':dev.f[k])}</textarea>`;
+const LKI={project:'folder',task:'folder',drawing:'dwg',agency:'users',client:'user',contact:'user',other:'link'};
+function actWho(x){const u=UI.user;if(x.to===u&&x.by===u)return '';const mine=x.to===u,o=stf(mine?x.by:x.to),n=o.id?o.n:((mine?x.byn:x.ton)||'Office');
+ return `<span class="kc-who" title="${mine?'Given by ':'Given to '}${esc(o.full||n)}">${av(n,'sm')}<span>${mine?'from':'to'} ${esc(String(n).split(' ')[0])}</span></span>`}
+/* one card, a row as in To do: what, when, about what, for whom; Edit for the one who made it, Done for both */
+function actCard(x,dev){const late=!x.done&&x.due<0,ck=x.ck||[],on=ck.filter(c=>c.on).length,who=actWho(x);
+ const when=x.done?`<span class="c-ok">done${x.doneOn!=null?' '+esc(dueW(x.doneOn)):''}</span>`:`<span class="${dueCls(x.due)}">${late?'late · ':''}${esc(dueW(x.due))}</span>`;
+ const meta=(x.link?`<button type="button" class="kc-lk" data-a="actlink" data-v="${esc(x.id)}" title="${esc(x.link.url||x.link.n)}">${ic(LKI[x.link.k]||'link')}<span>${esc(x.link.n)}</span></button>`:'')
+  +(ck.length?`<span class="kc-ckn ${on===ck.length?'c-ok':''}" title="Checklist">${ic('list')}${on}/${ck.length}</span>`:'')+who;
+ return `<article class="todo kc ${x.col?'k-'+x.col:''} ${x.done?'done':''} ${x.pin&&!x.done?'pinned':''}" data-a="actopen" data-v="${esc(x.id)}" tabindex="0" aria-label="${esc(x.t||x.tx||actTy(x))}">
+  <span class="mi kmi">${ic(actIc(x))}</span>
+  <div class="m"><div class="lbl">${esc(actTy(x))} · ${when}</div>${x.t?`<h4>${esc(x.t)}</h4>`:''}${x.tx?`<p class="kc-tx">${esc(x.tx)}</p>`:''}
+   ${x.done&&x.fb?`<p class="kc-fb">${ic('check')}<span>${esc(x.fb)}</span></p>`:''}${meta?`<div class="kc-f">${meta}</div>`:''}</div>
+  <div class="r">${x.done?'':`<button type="button" class="kc-pin" data-a="actpin" data-v="${esc(x.id)}" aria-pressed="${!!x.pin}" aria-label="${x.pin?'Unpin':'Pin to the top'}" title="${x.pin?'Unpin':'Pin to the top'}">${ic('tack')}</button>`}${x.ed&&!x.done?`<button type="button" class="ib sm kc-ed" data-a="actedit" data-v="${esc(x.id)}" aria-label="Edit" title="Edit">${ic('edit')}</button>`:''}${x.done?Bt('Open again','actreopen',x.id,'sm ghost','refresh'):Bt('Done','actdone',x.id,'sm gold','check')}</div>
+ </article>`}
+/* the block on Home: the quick note line, the filters, the cards. cap: how many before "Show all"; full: its own screen (phone) */
+function actBlock(dev,cap,full){const u=UI.user,all=(DB.acts||[]).filter(actMine),open=all.filter(x=>!x.done),f=['all','me','gave','done'].includes(dev.f.kf)?dev.f.kf:'all',list=actsOf(f);
+ const n={all:open.length,me:open.filter(x=>x.to===u).length,gave:open.filter(x=>x.to!==u&&x.by===u).length,done:all.filter(x=>x.done).length};
+ const lim=cap&&!dev.f.kall?cap:1e9,sh=list.slice(0,lim),sp=sh.filter(x=>x.pin&&!x.done),so=sh.filter(x=>!(x.pin&&!x.done)),grid=xs=>`<div class="kgrid">${xs.map(x=>actCard(x,dev)).join('')}</div>`;
+ const due=open.filter(x=>x.to===u&&x.due<=0).length;
+ return `<section class="kblk">${full?'':`<div class="sech"><h3>Action required</h3>${due?pill(due+' due','bad'):''}<span class="kgap"></span>${Bt('New','actnew','','sm','plus')}</div>`}
+  <div class="kq"><input class="inp" id="${dev.id}_kq" data-m="kq" value="${esc(dev.f.kq||'')}" placeholder="Take a note…" autocomplete="off" enterkeyhint="done"><button type="button" class="ib sm" data-a="actnew" data-v="list" aria-label="New list" title="New list">${ic('list')}</button><button type="button" class="btn sm gold" data-a="actquick" title="Adds it for today, for you">${ic('plus')}<span>Add</span></button></div>
+  <div class="chips scroll kf">${[['all','All'],['me','For me'],['gave','I gave'],['done','Done']].map(c=>`<button type="button" class="chip" data-a="set" data-v="kf=${c[0]}" aria-pressed="${f===c[0]}">${c[1]}<b>${n[c[0]]}</b></button>`).join('')}</div>
+  ${list.length?(sp.length&&so.length?`<div class="lbl kl">${ic('tack')}Pinned</div>${grid(sp)}<div class="lbl kl">Others</div>${grid(so)}`:grid(sh)):`<div class="card kempty">${empty(f==='done'?'Nothing done in the last 30 days.':f==='gave'?'You have not given anyone a card yet.':f==='me'?'Nothing for you. Write a note above to add one.':'Nothing here yet. Write a note above: Enter adds it for today.','edit')}</div>`}
+  ${list.length>lim?`<button type="button" class="btn ghost blk sm kall" data-a="actall">${ic('down')}<span>Show all ${list.length}</span></button>`:cap&&dev.f.kall&&list.length>cap?`<button type="button" class="btn ghost blk sm kall" data-a="actall">${ic('chev')}<span>Show fewer</span></button>`:''}</section>`}
+
 /* ---- sheets.js ---- */
 /* Dialogs (desk) / bottom sheets (phone), and the onboarding wizard. */
 const SHEETS={};
@@ -672,7 +740,7 @@ SHEETS.cell=(dev,s)=>{const p=pOf(s.pid),l=p.lines.find(x=>x.id===s.lid),f=dev.f
   if(f.c_cause==='trade')cause+=fld('Which trade',fsel(dev,'c_ref',p.plan.filter(x=>x.t!==l.t).map(x=>[x.t,TX[x.t].n+(x.ag?' · '+agN(x.ag):' · undecided')]),'Choose the trade'));
   if(f.c_cause==='material'||f.c_cause==='other')cause+=fld('Note',fin(dev,'c_note',f.c_cause==='material'?'Which material, from whom':'What is it waiting for'))}
  return {title:entN(p,l.e)+' · '+TX[l.t].n,sub:p.name,body:`<div class="stseg">${['ns','work','wait','done'].map(k=>`<button type="button" class="c-btn ${k}" data-a="set" data-v="c_st=${k}" aria-pressed="${f.c_st===k}">${LI[k]?ic(LI[k]):'<i class="ring"></i>'}<span>${LS[k][0]}</span></button>`).join('')}</div>${cause}
-  ${fld('Agency on this line',fsel(dev,'c_ag',DB.agencies.filter(a=>a.tr.includes(l.t)||a.id===f.c_ag||a.id===pl.ag).map(a=>[a.id,agLbl(a)+(a.tr.includes(l.t)?'':' (other trade)')]),pl.ag?'As the project: '+agN(pl.ag):'Undecided for the project'),'Change it only when this room has a different agency, e.g. a second carpenter for the kitchen.')}
+  ${fld('Agency on this line',fsel(dev,'c_ag',DB.agencies.filter(a=>!a.arch&&a.tr.includes(l.t)||a.id===f.c_ag||a.id===pl.ag).map(a=>[a.id,agLbl(a)+(a.tr.includes(l.t)?'':' (other trade)')]),pl.ag?'As the project: '+agN(pl.ag):'Undecided for the project'),'Change it only when this room has a different agency, e.g. a second carpenter for the kitchen.')}
   ${pts.length?`<div class="lbl mt">Open points on this cell</div><div class="rows">${pts.map(x=>ptRow(x,dev)).join('')}</div>`:''}`,foot:cancelB()+Bt('Save','savecell',s.pid+'|'+s.lid,'gold','check')}};
 
 SHEETS.room=(dev,s)=>{const p=pOf(s.pid),e=p.ents.find(x=>x.id===s.eid),ls=p.lines.filter(l=>l.e===e.id),pts=DB.points.filter(x=>x.pid===p.id&&x.st==='open'&&x.e===e.id),done=ls.filter(l=>l.st==='done').length;
@@ -683,7 +751,7 @@ SHEETS.quick=(dev,s)=>{const ps=myProjects(),f=dev.f,p=pOf(f.q_pid);return {titl
   <button type="button" class="qtile" data-a="qgo" data-v="bill" ${p&&p.onb?'':'disabled'}><span class="mi">${ic('bill')}</span><div>Ask for a bill<small>the agency uploads against it</small></div></button><button type="button" class="qtile" data-a="qgo" data-v="new"><span class="mi">${ic('folder')}</span><div>New project<small>onboard in six steps</small></div></button></div>`}};
 SHEETS.assign=(dev,s)=>{const p=pOf(s.pid),f=dev.f,a=agOf(f.a_ag),ls=p.lines.filter(l=>l.t===s.t).length,was=(planOf(p,s.t)||{}).ag,tn=TX[s.t].n.toLowerCase();
  /* only the agencies that do this trade; one chosen earlier from another trade stays in the list so it is not lost */
- const list=DB.agencies.filter(x=>x.tr.includes(s.t)||x.id===was||x.id===f.a_ag).sort((x,y)=>x.n.localeCompare(y.n));
+ const list=DB.agencies.filter(x=>!x.arch&&x.tr.includes(s.t)||x.id===was||x.id===f.a_ag).sort((x,y)=>x.n.localeCompare(y.n));
  return {title:'Decide the '+tn+' agency',sub:p.name+' · applies to '+plural(ls,'work line'),body:(list.length?fld('Agency',fsel(dev,'a_ag',list.map(x=>[x.id,agLbl(x)+(x.tr.includes(s.t)?'':' · other trade')]),'Undecided'),'Only the agencies that do '+tn+' are listed.')
    :`<div class="note wait">${ic('users')}<span>No agency does ${esc(tn)} yet. Add one here; all agencies are kept in Setup › Agencies on the desk.</span></div>`)
   +`<div class="chips"><button type="button" class="chip" data-a="newagency" data-v="${s.pid}|${s.t}">${ic('plus')}New ${esc(tn)} agency</button></div>`
@@ -792,6 +860,23 @@ SHEETS.view=(dev,s)=>{const d=dOf(s.id);return {title:sheetNo(d)+' '+d.title,sub
 SHEETS.addtrade=(dev,s)=>({title:'Add a trade',sub:'Setup · trades',body:fld('Name',fin(dev,'nt_n','e.g. Modular kitchen'))+fld('Name in Gujarati',fin(dev,'nt_gu','ગુજરાતી'))+fld('Name in Hindi',fin(dev,'nt_hi','हिंदी')),foot:cancelB()+Bt('Add','doaddtrade',null,'gold','plus')});
 SHEETS.addagency=(dev,s)=>({title:'Add an agency',sub:s.back?'It is kept in Setup › Agencies and can be chosen on every project':'Setup · agencies and their people',body:fld('Firm name',fin(dev,'na_n','e.g. Vishwakarma Wood Works'))+fld('Trade',fsel(dev,'na_t',TRADES.map(t=>[t.id,t.n]),'Choose'))+fld('Contact person',fin(dev,'na_p','Name'))+fld('WhatsApp number',fin(dev,'na_ph','98xxx xxxxx',1))+fld('Language',chips(dev,'na_l',[['gu','ગુજરાતી'],['hi','हिंदी'],['en','English']])),foot:cancelB()+Bt('Add','doaddagency',null,'gold','plus')});
 
+/* ---------- Setup › Drawing sets and Agencies: add, change, archive (3 Dec 2026) ---------- */
+SHEETS.dtedit=(dev,s)=>({title:s.i==null?'Add a drawing':'Change the drawing',sub:'Setup · standard drawing sets · proposed at onboarding for its trade',
+ body:`<div class="two">${fld('Code',fin(dev,'dt_code','e.g. EL'),'1 to 8 letters or digits; sheet numbers are made from it (EL-01)')+fld('Due after (days)',fin(dev,'dt_off','e.g. 9',1),'days after onboarding')}</div>`
+  +fld('Drawing',fin(dev,'dt_n','e.g. Electrical layout'))+fld('Trade',fsel(dev,'dt_t',[['','General set (every project)']].concat(TRADES.map(t=>[t.id,t.n]))))
+  +`<div class="sw-rows"><button type="button" class="sw-row" data-a="dtsw" data-v="client" aria-pressed="${!!dev.f.dt_client}"><i class="switch"></i><div><b>For the client</b><small>the client sees it in the app</small></div></button>
+   <button type="button" class="sw-row" data-a="dtsw" data-v="appr" aria-pressed="${!!(dev.f.dt_client&&dev.f.dt_appr)}" ${dev.f.dt_client?'':'disabled'}><i class="switch"></i><div><b>The client approves</b><small>only for a drawing shown to the client</small></div></button></div>`,
+ foot:cancelB()+Bt(s.i==null?'Add':'Save','dodtsave',s.i==null?'':s.i,'gold','check')});
+SHEETS.agedit=(dev,s)=>{const f=dev.f,n=+f.agp_count||0;
+ return {title:s.id?'Change the agency':'Add an agency',sub:'Setup · agencies and their people',
+ body:fld('Firm name',fin(dev,'ag_n','e.g. Vishwakarma Wood Works'))
+  +fld('Trades it does','<div class="chips">'+TRADES.map(t=>`<button type="button" class="chip tg sm" data-a="agtr" data-v="${t.id}" aria-pressed="${(f.ag_tr||[]).includes(t.id)}">${ic('check')}${esc(t.n)}</button>`).join('')+'</div>','tick every trade; it is offered on a project for each of them')
+  +fld('Language of its messages',chips(dev,'ag_l',[['gu','ગુજરાતી'],['hi','हिंदी'],['en','English']]))
+  +fld('People','<div class="rows">'+Array.from({length:n},(_,i)=>`<div class="two agp">${fin(dev,'agp_n_'+i,'Name')}<div class="row">${fin(dev,'agp_ph_'+i,'98xxx xxxxx',1)}${Bt('','agdelp',i,'sm ghost','x')}</div></div>`).join('')+'</div>'+Bt('Add a person','agaddp',null,'sm','plus'),'the first person gets the agency’s messages; each signs in to the app with their own number'),
+ foot:cancelB()+Bt(s.id?'Save':'Add','doagsave',s.id||'','gold','check')}};
+SHEETS.archive=(dev,s)=>({title:s.title,sub:s.sub,body:`<p>${s.text}</p><div class="note">${ic('info')}<span>They can be restored at any time: open the Archived filter, tick them, and choose Restore in the menu.</span></div>`,
+ foot:cancelB()+Bt('Archive',s.a,s.v,'gold','check')});
+
 /* ---------- onboarding: one guided screen, six steps (phase1_adoption §5.2). It calls the same two methods the API will: proposal and onboard. ---------- */
 let OBU=0;
 function obStart(dev,pid){const p=pid?pOf(pid):null;
@@ -808,7 +893,7 @@ const obTick=(ob,e,t)=>ob.ticks[e.u+'|'+t]!==undefined?ob.ticks[e.u+'|'+t]:(ETX[
 const obTrades=ob=>TRADES.filter(t=>ob.tr[t.id]&&ob.tr[t.id].on).map(t=>t.id);
 function obDrawings(ob){const want=['',...obTrades(ob)],ds=ob.designers.length?ob.designers:[(DB.staff.find(u=>has(u,'designer'))||{id:''}).id];
  ob.dr=ob.dr.filter(d=>d.exists||d.custom||want.includes(d.t));
- DTYPES.filter(x=>want.includes(x.t)).forEach(x=>{if(ob.dr.some(d=>d.code===x.code))return;const first=DTYPES.find(y=>y.t===x.t)===x,svc=['elec','plmb','ac','av'].includes(x.t);
+ DTYPES.filter(x=>!x.arch&&want.includes(x.t)).forEach(x=>{if(ob.dr.some(d=>d.code===x.code))return;const first=DTYPES.find(y=>y.t===x.t)===x,svc=['elec','plmb','ac','av'].includes(x.t);
   ob.dr.push({code:x.code,n:x.n,t:x.t,on:x.client||first,ds:svc&&ds[1]?ds[1]:ds[0],due:x.off,client:x.client,appr:x.appr})});
  ob.dr.sort((a,b)=>want.indexOf(a.t)-want.indexOf(b.t))}
 const OBSTEPS=['Project','Team','Site','Trades','Drawings','Review'];
@@ -832,7 +917,7 @@ function obWizard(dev){const ob=dev.ob,s=ob.step,edit=!!ob.pid&&pOf(ob.pid).onb;
    <div class="lbl mt">Add</div><div class="chips">${[...new Set([...ETYPES.filter(t=>t.kind===ob.kind||t.kind==='any').map(t=>t.n),...EXTRAS])].map(n=>`<button type="button" class="chip" data-a="obadd" data-v="${esc(n)}">${ic('plus')}${esc(n)}</button>`).join('')}</div>
    <div class="note">${ic('info')}A “Whole site” entity carries work that belongs to no single room: main board, main lines, final cleaning. No measurements in this release.</div>`}
  if(s===4){const on=obTrades(ob),off=TRADES.filter(t=>!ob.tr[t.id]||!ob.tr[t.id].on);
-  body=`<div class="lbl">Trades on this project · ${on.length}</div><div class="trlist">${on.map(t=>{const x=ob.tr[t],ags=DB.agencies.filter(a=>a.tr.includes(t));return `<div class="trrow"><button type="button" class="chip tg" data-a="obtrade" data-v="${t}" aria-pressed="true">${ic('check')}${esc(TX[t].n)}</button>${msel('tr.'+t+'.ag',x.ag,ags.map(a=>[a.id,agLbl(a)]),'Undecided')}
+  body=`<div class="lbl">Trades on this project · ${on.length}</div><div class="trlist">${on.map(t=>{const x=ob.tr[t],ags=DB.agencies.filter(a=>!a.arch&&a.tr.includes(t));return `<div class="trrow"><button type="button" class="chip tg" data-a="obtrade" data-v="${t}" aria-pressed="true">${ic('check')}${esc(TX[t].n)}</button>${msel('tr.'+t+'.ag',x.ag,ags.map(a=>[a.id,agLbl(a)]),'Undecided')}
     ${x.ag?`<span class="t2">${esc(agOf(x.ag).people.map(p=>p.n).join(', '))}</span>`:`<span class="t2 c-wait">decide by</span><button type="button" class="chip calc" data-a="cal" data-v="ob|tr.${t}.by" aria-pressed="true" aria-label="Choose the date to decide the ${esc(TX[t].n)} agency">${ic('cal')}${esc(fd(x.by==null?7:+x.by))}</button>`}</div>`}).join('')}</div>
    <div class="chips mt">${off.map(t=>`<button type="button" class="chip" data-a="obtrade" data-v="${t.id}">${ic('plus')}${esc(t.n)}</button>`).join('')}${can('setup')?`<button type="button" class="chip gold" data-a="sheet" data-v="addtrade">${ic('plus')}New trade</button>`:''}</div>
    <div class="lbl mt">Which trade works in which room · pre-ticked from each room type · untick what does not apply</div>
@@ -877,6 +962,62 @@ SHEETS.storagedel=(dev,s)=>{const fs=(STORE.files[s.pid]||[]).filter(x=>dev.f['s
  return {title:'Remove '+plural(fs.length,'file'),sub:esc(p.name)+' · frees '+mb(size),body:`<p>The files go for good: they cannot be brought back. The points, messages, drawings and bills they belong to stay, and the project's history records who removed how much.</p><div class="chips ro">${STK.filter(k=>fs.some(x=>x.k===k[0])).map(k=>`<span class="chip">${k[1]} · ${fs.filter(x=>x.k===k[0]).length}</span>`).join('')}</div>`,foot:cancelB()+Bt('Remove','dostoragedel',s.pid,'bad','x')}};
 
 
+/* ---------- Home › Action required: make or change a card ---------- */
+/* the clients a card can be about: each site's client and its contacts → [id, label, site id, name] */
+function clientOpts(){const seen=new Set(),out=[];myProjects().forEach(p=>{const c=p.client||{};
+ [[c.id,c.n],...(c.contacts||[]).map(x=>[x.id,x.n])].forEach(([id,n])=>{if(id&&n&&!seen.has(String(id))){seen.add(String(id));out.push([id,n+' · '+p.name,p.id,n])}})});return out}
+function actLink(k,id){if(k==='project'){const p=pOf(id);return p?{k,id:p.id,pid:p.id,n:p.name}:null}
+ if(k==='drawing'){const d=dOf(id);return d?{k,id:d.id,pid:d.pid,n:sheetNo(d)+' '+d.title}:null}
+ if(k==='agency'){const a=agOf(id);return a?{k,id:a.id,pid:false,n:a.n}:null}
+ if(k==='client'){const o=clientOpts().find(c=>String(c[0])===String(id));return o?{k,id:o[0],pid:o[2],n:o[3]}:null}return null}
+function actForm(dev,x,o){o=o||{};const f=dev.f;Object.keys(f).filter(k=>/^ar_/.test(k)).forEach(k=>delete f[k]);
+ if(x){Object.assign(f,{ar_t:x.t||'',ar_tx:x.tx||'',ar_to:x.to||UI.user,ar_ty:x.ty||'todo',ar_col:x.col||'',ar_pin:!!x.pin,ar_due:String(x.due),ar_ckn:(x.ck||[]).length});
+  (x.ck||[]).forEach((c,i)=>{f['ar_ck_'+i]=c.t;f['ar_ckon_'+i]=!!c.on});if(![0,1,7].includes(x.due)){f.ar_due_c=true;f.ar_due_t=fdmy(x.due)}
+  const l=x.link;f.ar_lk=!l?'':['project','drawing','agency','client'].includes(l.k)?l.k:'keep';f.ar_lid=l?String(l.id):''}
+ else{Object.assign(f,{ar_t:o.t||'',ar_tx:'',ar_to:UI.user,ar_ty:'todo',ar_col:'',ar_pin:false,ar_due:'0',ar_ckn:o.list?2:0,ar_lk:'',ar_lid:''});if(o.list){f.ar_ck_0='';f.ar_ck_1=''}}}
+SHEETS.act=(dev,s)=>{const f=dev.f,x=s.id?actOf(s.id):null,u=UI.user,n=+f.ar_ckn||0,lk=f.ar_lk||'';
+ const opts={project:myProjects().map(p=>[p.id,p.name]),drawing:DB.drawings.filter(d=>myPids().includes(d.pid)).map(d=>[d.id,sheetNo(d)+' '+d.title+' · '+(pOf(d.pid)||{name:''}).name]),
+  agency:DB.agencies.filter(a=>!a.arch).sort((a,b)=>a.n.localeCompare(b.n)).map(a=>[a.id,agLbl(a)]),client:clientOpts().map(c=>[c[0],c[1]])}[lk];
+ const kinds=[['','Nothing',''],['project','A site','folder'],['drawing','A drawing','dwg'],['agency','An agency','users'],['client','A client','user']];
+ if(x&&x.link&&lk==='keep')kinds.push(['keep',x.link.n,LKI[x.link.k]||'link']);
+ const tys=[['todo','To-do','check'],['call','Call','phone'],['meet','Meeting','users'],['mail','E-mail','send']];if(x&&!ATY[x.ty]||x&&x.ty==='doc')tys.push([x.ty,actTy(x),actIc(x)]);
+ const people=[[u,'Me · '+(me().full||me().n)],...DB.staff.filter(p=>p.id!==u).map(p=>[p.id,p.full||p.n])];
+ const given=x&&x.by&&x.by!==u?(stf(x.by).id?stf(x.by).full||stf(x.by).n:x.byn):'';
+ const url=x&&x.link&&x.link.url;
+ return {title:x?'Edit card':'New card',sub:x?(given?'Given by '+given:'Yours')+(x.at!=null&&x.at<0?' · '+fd(x.at):'')+(x.to!==u?' · for '+(stf(x.to).id?stf(x.to).n:x.ton):''):'Like a note: a title, a few lines, a list. Only you and the person it is for see it.',
+ body:`<div class="kfm ${f.ar_col?'k-'+f.ar_col:''}">${fin(dev,'ar_t','Title')}${fta(dev,'ar_tx','Take a note…',3)}
+   <div class="ckl">${Array.from({length:n},(_,i)=>`<div class="ckrow"><button type="button" class="kc-cb" data-a="tog" data-v="ar_ckon_${i}" aria-pressed="${!!f['ar_ckon_'+i]}" aria-label="Tick"><i class="box">${ic('check')}</i></button>${fin(dev,'ar_ck_'+i,'List item')}<button type="button" class="ib sm" data-a="arckdel" data-v="${i}" aria-label="Remove the line">${ic('x')}</button></div>`).join('')}
+    <button type="button" class="btn sm ghost" data-a="arckadd">${ic('plus')}<span>${n?'Add a line':'Add a checklist'}</span></button></div></div>
+  ${fld('When',dueChips(dev,'ar_due',[[0,'Today'],[1,'Tomorrow'],[7,'In a week']],'scroll'))}
+  ${fld('For',fsel(dev,'ar_to',people),'Someone else gets a notification on their phone at once, and again on the morning it is due.')}
+  ${fld('Kind',chips(dev,'ar_ty',tys,'scroll'))}
+  ${fld('About (optional)',chips(dev,'ar_lk',kinds,'scroll')+(opts?(opts.length?fsel(dev,'ar_lid',opts,'Choose'):`<p class="mu f12">Nothing to choose here.</p>`):''),url?'In the back office: '+url:'The card opens it, and the back office shows the activity on it.')}
+  <div class="fld"><label>Colour</label><div class="kpal">${['',...ACOL].map(c=>`<button type="button" class="kdot ${c?'k-'+c:'k-none'}" data-a="set" data-v="ar_col=${c}" aria-pressed="${(f.ar_col||'')===c}" aria-label="${c||'No colour'}" title="${c||'No colour'}"></button>`).join('')}</div></div>
+  <div class="sw-rows"><button type="button" class="sw-row" data-a="tog" data-v="ar_pin" aria-pressed="${!!f.ar_pin}"><i class="switch"></i><div><b>Pin to the top</b><small>only on your own board</small></div></button></div>
+  ${url&&!dev.phone?`<p class="mu f12 klink">${ic('link')}<a href="${esc(url)}" target="_blank" rel="noopener" class="mono">${esc(url)}</a></p>`:''}`,
+ foot:(x?`<button type="button" class="btn ghost bad" data-a="actdel" data-v="${esc(x.id)}">${ic('x')}<span>${f.ar_del?'Delete for good?':'Delete'}</span></button>`:'')+cancelB()
+  +Bt(x?'Save':'Add','actsave',x?x.id:'','gold','check')}};
+/* a card as it reads: the checklist ticks here; Edit only for the one who made it; Done for both */
+const actName=(id,n)=>{const o=stf(id);return o.id?o.full||o.n:(n||'Office')};
+SHEETS.actv=(dev,s)=>{const x=actOf(s.id),u=UI.user;if(!x)return {title:'Action required',body:`<div class="card">${empty('That card is not there any more.')}</div>`,foot:cancelB()};
+ const ck=x.ck||[],late=!x.done&&x.due<0,url=x.link&&x.link.url;
+ const when=x.done?`<span class="c-ok">${ic('check')} done${x.doneOn!=null?' '+esc(dueW(x.doneOn)):''}</span>`:`<span class="${dueCls(x.due)}"><b>${late?'late · ':''}${esc(dueW(x.due))}</b> · ${esc(fd(x.due))}</span>`;
+ return {title:actTy(x)+(x.done?' · done':''),sub:x.by===u?(x.to===u?'Yours':'You gave it'):'Given by '+actName(x.by,x.byn),
+ body:`<div class="kfm kview ${x.col?'k-'+x.col:''}">${x.t?`<h3>${esc(x.t)}</h3>`:''}${x.tx?`<p class="kc-tx">${esc(x.tx)}</p>`:''}
+   ${ck.length?`<ul class="kc-ck">${ck.map((c,i)=>`<li><button type="button" class="kc-cb" data-a="actck" data-v="${esc(x.id)}|${i}" aria-pressed="${!!c.on}" aria-label="${c.on?'Untick':'Tick'}: ${esc(c.t)}"><i class="box">${ic('check')}</i></button><span class="${c.on?'on':''}">${esc(c.t)}</span></li>`).join('')}</ul>`:''}</div>
+  <dl class="kfacts"><dt>When</dt><dd>${when}</dd><dt>For</dt><dd>${x.to===u?'Me':esc(actName(x.to,x.ton))}</dd><dt>Given by</dt><dd>${x.by===u?'Me':esc(actName(x.by,x.byn))}</dd>
+   ${x.link?`<dt>About</dt><dd><button type="button" class="kc-lk" data-a="actlink" data-v="${esc(x.id)}">${ic(LKI[x.link.k]||'link')}<span>${esc(x.link.n)}</span></button></dd>`:''}</dl>
+  ${x.done&&x.fb?`<div class="note ok">${ic('check')}<span>${esc(x.fb)}</span></div>`:''}
+  ${!x.ed&&!x.done?`<p class="mu f12">Only ${esc(actName(x.by,x.byn))}, who made this card, can change it. You can ${ck.length?'tick the list and ':''}mark it done.</p>`:''}
+  ${url&&!dev.phone?`<p class="mu f12 klink">${ic('link')}<a href="${esc(url)}" target="_blank" rel="noopener" class="mono">${esc(url)}</a></p>`:''}`,
+ foot:(x.ed&&!x.done?Bt('Edit','actedit',x.id,'ghost','edit'):'')+cancelB()+(x.done?Bt('Open again','actreopen',x.id,'','refresh'):Bt('Done','actdone',x.id,'gold','check'))}};
+/* Done, with a note; or Done & reschedule: the same card again on the new day (the back office's "Done & Schedule Next") */
+SHEETS.actd=(dev,s)=>{const x=actOf(s.id);if(!x)return {title:'Done',body:`<div class="card">${empty('That card is not there any more.')}</div>`,foot:cancelB()};
+ return {title:'Mark done',sub:x.t||actTy(x),
+ body:`${fld('Note (optional)',fta(dev,'ad_fb','What was done, e.g. Sent the layout on WhatsApp',3),x.link?'It is also written on '+x.link.n+'.':'')}
+  ${fld('Reschedule to',dueChips(dev,'ad_nx',[[1,'Tomorrow'],[2,'In 2 days'],[7,'In a week']],'scroll'),'For Done & reschedule only: this one is marked done and the same card comes back on that day, for '+(x.to===UI.user?'you':actName(x.to,x.ton))+'.')}`,
+ foot:(dev.phone?'':cancelB())+Bt('Done & reschedule','actfinnx',x.id,'','refresh')+Bt('Done','actfin',x.id,'gold','check')}};
+
 /* ---- desk.js ---- */
 /* Revert Desk: the single window for staff in the browser (rvt_desk), in the Glass theme's own layout:
    a glass navbar on top, frosted panes on the colour field, one strong focus card. List on the left, the record on the right. */
@@ -906,10 +1047,10 @@ function weekLine(u){const mine=DB.drawings.filter(d=>d.st==='released'&&cur(d).
  return `<div class="week">${ic('refresh')}<span>This week</span> <b>${mine.length}</b> released · <b class="c-ok">${rc.filter(x=>x.opened!=null).length}</b> opened · <b class="${rc.some(x=>x.opened==null)?'c-bad':''}">${rc.filter(x=>x.opened==null).length}</b> not opened</div>`}
 function deskToday(dev){const u=me(),it=todayFor(u),ps=myProjects(),on=ps.filter(p=>p.onb),pics=on.map(p=>picture(p));
  const tasks=ps.flatMap(p=>p.tasks.map(t=>[p,t])).slice(0,5).map(([p,t])=>`<div class="rw"><div class="m"><div class="t1">${esc(t.n)}</div><div class="t2">${esc(p.name)} · ${esc(t.stage)}${t.subs?' · '+t.subs+' sub-tasks':''}</div></div></div>`).join('');
- return `<div class="home"><div class="stack"><section class="ink hero"><div class="tbr"><span>${fdw(0)}</span><span>${roleLabel(u)}</span></div><h1 class="serif">Good morning, <em>${esc(u.n)}</em></h1><p class="hnext">${summary(it)}</p>
+ return `<div class="home"><div class="stack"><section class="ink hero"><div class="tbr"><span>${fdw(0)}</span><span>${roleLabel(u)}</span></div><h1 class="serif">${greet()}, <em>${esc(u.n)}</em></h1><p class="hnext">${summary(it)}</p>
     <div class="actbar">${it.length?`<button type="button" class="btn brz" data-a="startq">${ic('play')}<span>Start with the first · ${it.length}</span></button>`:''}${Bt('New project','onb','','oni','plus')}</div>
     ${street(ps,workShare,p=>p.onb?DB.points.filter(x=>x.pid===p.id&&x.st==='open').length+' open':'configure')}</section>
-   ${tasks?card('Hand-made tasks','<span class="mu f12">both ways stay</span>',`<div class="rows">${tasks}</div>`):''}</div>
+   ${actBlock(dev,8)}${tasks?card('Hand-made tasks','<span class="mu f12">both ways stay</span>',`<div class="rows">${tasks}</div>`):''}</div>
   <div class="stack"><div class="kpis">${kpi('To do',it.length,'c-gold')}${kpi('Blockers',pics.reduce((n,x)=>n+x.blockers.length,0),'c-bad')}${kpi('Open points',pics.reduce((n,x)=>n+x.progress.pt[2],0))}${kpi('To release',pics.reduce((n,x)=>n+x.progress.dr[1]-x.progress.dr[0],0),'c-work')}</div>
    <div class="sech"><h3>To do</h3></div>${todoList(dev,it)}${weekLine(u)}</div>
   <aside class="stack"><div class="sech"><h3>${has(u,'coordinator')?'My sites':'Sites'}</h3>${Bt('New','onb','','sm','plus')}</div>${ps.map(p=>siteCard(p,null,'wide')).join('')}</aside></div>`}
@@ -1004,19 +1145,35 @@ function storageProject(dev,pid,st){const p=st.projects.find(x=>x.id===pid)||{id
   +(fs.length?'':`<div class="card">${empty('No file is left on this site.','check')}</div>`)
   +(p.done&&fs.length?`<div class="stfoot">${sel.length?`<span><b>${sel.length}</b> chosen · frees <b>${mb(selSize)}</b></span>`:'<span class="mu">Choose the files to remove.</span>'}${Bt('Remove chosen files','storagedel',pid,'bad','x')}</div>`:'')}
 
-function deskSetup(dev){const own=can('setup'),t=own?(dev.stab||'settings'):'agencies',s=DB.set;let b='';
+/* Setup lists with a small settings menu (3 Dec 2026): tick rows, then Archive or Restore from the menu, so nothing is
+   archived by a stray click; the Archived filter shows what was archived. */
+const viewChips=(dev,k,act,arch)=>`<div class="chips seg">${[['live','Active',act],['arch','Archived',arch]].map(o=>`<button type="button" class="chip sm" data-a="mview" data-v="${k}|${o[0]}" aria-pressed="${(dev.f[k+'view']||'live')===o[0]}">${o[1]} <i class="mono">${o[2]}</i></button>`).join('')}</div>`;
+const pickBox=(k,id,on)=>`<button type="button" class="tk" data-a="mpick" data-v="${k}|${id}" aria-pressed="${on}" aria-label="Choose">${ic('check')}</button>`;
+const setMenu=(dev,k,shown)=>{const sel=(dev.f[k+'sel']||[]).filter(id=>shown.includes(String(id))),arch=dev.f[k+'view']==='arch',open=dev.f.menu===k;
+ return `<div class="mwrap"><button type="button" class="ib sm" data-a="mopen" data-v="${k}" aria-label="More" aria-expanded="${open}">${ic('more')}</button>${open?`<div class="mpop" role="menu">
+  <button type="button" role="menuitem" data-a="mall" data-v="${k}">${ic('check')}<span>${sel.length===shown.length&&shown.length?'Clear the choice':'Choose all '+shown.length}</span></button>
+  ${arch?`<button type="button" role="menuitem" data-a="mrestore" data-v="${k}" ${sel.length?'':'disabled'}>${ic('refresh')}<span>Restore ${sel.length?plural(sel.length,'chosen one'):'the chosen ones'}</span></button>`
+        :`<button type="button" role="menuitem" class="danger" data-a="marchive" data-v="${k}" ${sel.length?'':'disabled'}>${ic('x')}<span>Archive ${sel.length?plural(sel.length,'chosen one'):'the chosen ones'}</span></button>`}
+  <div class="mhint">${sel.length?'':'Tick the rows first.'}</div></div>`:''}</div>`};
+function deskSetup(dev){const own=can('setup'),cm=canMasters(),t=own?(dev.stab||'settings'):cm&&['sets','agencies'].includes(dev.stab)?dev.stab:'agencies',s=DB.set;let b='';
  const sw=(k,on,label,hint)=>`<button type="button" class="sw-row" data-a="setting" data-v="${k}" aria-pressed="${on}"><i class="switch"></i><div><b>${label}</b><small>${hint}</small></div></button>`;
  const stp=(k,label,hint)=>`<div class="sw-row"><div class="stepper"><button type="button" class="ib" data-a="limit" data-v="${k}|-1" aria-label="Less">−</button><b class="num">${s.lim[k]}</b><button type="button" class="ib" data-a="limit" data-v="${k}|1" aria-label="More">+</button></div><div><b>${label}</b><small>${hint}</small></div></div>`;
  if(t==='settings')b=`<div class="two">${card('Rules','',sw('approval',s.approval,'Release needs the principal’s approval','On: a designer sends for approval and the principal approves. Off: the designer releases directly.')+sw('clientConfirm',s.clientConfirm,'Client points need the office to confirm','On: a point for the client appears to them only after the office confirms it.'))}
    ${card('Day limits for the project picture','',stp('open','Drawing not opened','days after release before it becomes a blocker (B8)')+stp('q','Question unanswered','working days before it becomes a blocker (B9)')+stp('bill','Bill not reviewed','days after upload before it becomes a blocker (B10)')+stp('stuck','Stuck','a blocker older than this many days turns the project “Stuck”')+stp('remind','Remind agencies of open points','every this many days, and on the point’s last day, until the agency marks it done (WhatsApp; 0 = never)'))}</div>
    ${card('WhatsApp','',sw('sending',s.sending,'Sending is on','Off: nothing leaves; every message is logged as “held”. Always off on a test copy.')+`<div class="kv"><div><span>Dedicated number</span><b class="mono">${s.number}</b></div><div><span>Connector</span><b class="c-ok">paired · caps per minute and per day stay on</b></div></div>`)}`;
- if(t==='trades')b=card('Trades',Bt('Add a trade','sheet','addtrade','sm gold','plus'),`<div class="tw"><table class="tb"><thead><tr><th>Trade</th><th>Short</th><th>ગુજરાતી</th><th>हिंदी</th><th>Agencies</th><th>Phases of the work <span class="mu f12">· a line names the one it is at</span></th></tr></thead><tbody>${TRADES.map(x=>`<tr><td><b>${esc(x.n)}</b></td><td class="mono">${esc(x.s)}</td><td class="gu">${esc(x.gu)}</td><td class="gu">${esc(x.hi)}</td><td>${DB.agencies.filter(a=>a.tr.includes(x.id)).length}</td>
+ if(t==='trades')b=card('Trades',Bt('Add a trade','sheet','addtrade','sm gold','plus'),`<div class="tw"><table class="tb"><thead><tr><th>Trade</th><th>Short</th><th>ગુજરાતી</th><th>हिंदी</th><th>Agencies</th><th>Phases of the work <span class="mu f12">· a line names the one it is at</span></th></tr></thead><tbody>${TRADES.map(x=>`<tr><td><b>${esc(x.n)}</b></td><td class="mono">${esc(x.s)}</td><td class="gu">${esc(x.gu)}</td><td class="gu">${esc(x.hi)}</td><td>${DB.agencies.filter(a=>!a.arch&&a.tr.includes(x.id)).length}</td>
    <td><div class="phed">${(PH[x.id]||[]).map((ph,i)=>`<span class="chip phc"><i class="mono">${i+1}</i>${esc(ph.n)}<button type="button" class="ib xs" data-a="delphase" data-v="${x.id}|${ph.id}" aria-label="Take ${esc(ph.n)} off">${ic('x')}</button></span>`).join('')}<span class="phadd">${fin(dev,'np_'+x.id,'Add a phase')}<button type="button" class="ib xs" data-a="addphase" data-v="${x.id}" aria-label="Add the phase">${ic('plus')}</button></span></div></td></tr>`).join('')}</tbody></table></div>`);
  if(t==='rooms')b=card('Room types and their usual trades','<span class="mu f12">tap to change what is pre-ticked at onboarding</span>',`<div class="gw"><table class="gr tks"><thead><tr><th></th>${TRADES.map(x=>`<th><div class="gh">${esc(x.s)}</div></th>`).join('')}</tr></thead><tbody>${ETYPES.map(e=>`<tr><th><div class="ge">${esc(e.n)}</div><div class="gs mu">${e.kind}</div></th>${TRADES.map(x=>`<td><button type="button" class="tk" data-a="ettoggle" data-v="${esc(e.n)}|${x.id}" aria-pressed="${e.tr.includes(x.id)}" aria-label="${esc(e.n+' '+x.n)}">${ic('check')}</button></td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
  if(t==='presets')b=`<div class="pgrid">${PRESETS.map(p=>card(esc(p.n),pill(p.kind,'plain'),`<div class="chips ro">${p.e.map(e=>`<span class="chip">${esc(e[0])}${e[1]>1?' × '+e[1]:''}</span>`).join('')}<span class="chip">Whole site</span></div>`)).join('')}</div>`;
- if(t==='sets')b=card('Standard drawing sets','<span class="mu f12">proposed at onboarding for every ticked trade</span>',`<div class="tw"><table class="tb"><thead><tr><th>Code</th><th>Drawing</th><th>Trade</th><th>For client</th><th>Client approves</th><th class="ar">Due after</th></tr></thead><tbody>${DTYPES.map((x,i)=>`<tr><td><span class="sheet">${x.code}</span></td><td><b>${esc(x.n)}</b></td><td>${x.t?esc(TX[x.t].n):'<span class="c-gold b">General set</span>'}</td>
-   <td><button type="button" class="tk" data-a="dtflag" data-v="${i}|client" aria-pressed="${x.client}" aria-label="for client">${ic('check')}</button></td><td><button type="button" class="tk" data-a="dtflag" data-v="${i}|appr" aria-pressed="${x.appr}" aria-label="client approves">${ic('check')}</button></td><td class="ar num">${x.off} d</td></tr>`).join('')}</tbody></table></div>`);
- if(t==='agencies')b=card('Agencies and their people',Bt('Add an agency','sheet','addagency','sm gold','plus'),`<div class="rows">${DB.agencies.map(a=>`<div class="rw"><div class="m"><div class="t1">${av(a.n,'sm')}<span>${esc(a.n)}</span><span class="mu f12"> · ${esc(a.tr.map(x=>TX[x].n).join(', '))}</span></div><div class="t2">${a.people.map(p=>esc(p.n)+' · <span class="mono">'+esc(p.ph)+'</span>').join(' &nbsp;|&nbsp; ')}</div></div><div class="r">${pill(({gu:'ગુજરાતી',hi:'हिंदी',en:'English'})[a.lang],'plain','globe')}${pill(plural(agProjects(a.id).length,'site'),'gold')}</div></div>`).join('')}</div>`);
+ if(t==='sets'){const arch=dev.f.dtview==='arch',all=DTYPES.map((x,i)=>[x,i]),rows=all.filter(r=>!!r[0].arch===arch),sel=dev.f.dtsel||[],shown=rows.map(r=>String(r[0].id));
+  b=card(arch?'Archived drawings':'Standard drawing sets',`<span class="mu f12">${arch?'no longer proposed at onboarding · drawings made from them stay':'proposed at onboarding for every ticked trade'}</span>${viewChips(dev,'dt',all.filter(r=>!r[0].arch).length,all.filter(r=>r[0].arch).length)}${cm&&!arch?Bt('Add a drawing','dtnew',null,'sm gold','plus'):''}${cm?setMenu(dev,'dt',shown):''}`,
+   rows.length?`<div class="tw"><table class="tb"><thead><tr>${cm?'<th></th>':''}<th>Code</th><th>Drawing</th><th>Trade</th><th>For client</th><th>Client approves</th><th class="ar">Due after</th>${cm&&!arch?'<th></th>':''}</tr></thead><tbody>${rows.map(([x,i])=>`<tr>${cm?`<td>${pickBox('dt',x.id,sel.includes(String(x.id)))}</td>`:''}<td><span class="sheet">${esc(x.code)}</span></td><td><b>${esc(x.n)}</b></td><td>${x.t&&TX[x.t]?esc(TX[x.t].n):'<span class="c-gold b">General set</span>'}</td>
+   <td><button type="button" class="tk" data-a="dtflag" data-v="${i}|client" aria-pressed="${x.client}" aria-label="for client" ${cm&&!arch?'':'disabled'}>${ic('check')}</button></td><td><button type="button" class="tk" data-a="dtflag" data-v="${i}|appr" aria-pressed="${x.appr}" aria-label="client approves" ${cm&&!arch?'':'disabled'}>${ic('check')}</button></td><td class="ar num">${x.off} d</td>
+   ${cm&&!arch?`<td class="ar">${Bt('','dtedit',i,'sm ghost','edit')}</td>`:''}</tr>`).join('')}</tbody></table></div>`:empty(arch?'No archived drawing.':'No drawing yet.','dwg'))}
+ if(t==='agencies'){const arch=dev.f.agview==='arch',rows=DB.agencies.filter(a=>!!a.arch===arch),sel=dev.f.agsel||[],shown=rows.map(a=>String(a.id));
+  const row=a=>`<div class="rw${cm?' pk':''}">${cm?pickBox('ag',a.id,sel.includes(String(a.id))):''}<div class="m"><div class="t1">${av(a.n,'sm')}<span>${esc(a.n)}</span><span class="mu f12"> · ${esc(a.tr.map(x=>TX[x]?TX[x].n:x).join(', '))}</span></div><div class="t2">${a.people.map(p=>esc(p.n)+' · <span class="mono">'+esc(p.ph)+'</span>').join(' &nbsp;|&nbsp; ')||'<span class="mu">no person yet</span>'}</div></div><div class="r">${pill(({gu:'ગુજરાતી',hi:'हिंदी',en:'English'})[a.lang]||'English','plain','globe')}${pill(plural(agProjects(a.id).length,'site'),'gold')}${cm&&!arch?Bt('Edit','agedit',a.id,'sm ghost','edit'):''}</div></div>`;
+  b=card(arch?'Archived agencies':'Agencies and their people',`${arch?'<span class="mu f12">not offered on projects · no sign-in · earlier sites keep their name</span>':cm?'':'<span class="mu f12">changed by people with Setup or Set up projects</span>'}${viewChips(dev,'ag',DB.agencies.filter(a=>!a.arch).length,DB.agencies.filter(a=>a.arch).length)}${cm&&!arch?Bt('Add an agency','agnew',null,'sm gold','plus'):''}${cm?setMenu(dev,'ag',shown):''}`,
+   rows.length?`<div class="rows">${rows.map(row).join('')}</div>`:empty(arch?'No archived agency.':'No agency yet.','users'))}
  if(t==='staff')b=card('Staff, roles and access','<span class="mu f12">a role ticks its usual access · change the ticks per person</span>',`<div class="rows">${DB.staff.map(u=>{const acc=accOf(u);return `<div class="rw staffacc"><div class="m"><div class="t1">${av(u.n,'sm')}<span>${esc(u.full)}</span></div><div class="t2">login <span class="mono">${u.login}</span></div>
    <div class="chips acc">${ACCK.map(k=>`<button type="button" class="chip tg sm" data-a="acctog" data-v="${u.id}|${k[0]}" aria-pressed="${acc.includes(k[0])}">${ic('check')}${k[1]}</button>`).join('')}</div></div><div class="r"><div class="chips">${['owner','principal','designer','coordinator'].map(r=>`<button type="button" class="chip tg sm" data-a="roletog" data-v="${u.id}|${r}" aria-pressed="${u.roles.includes(r)}">${ic('check')}${r}</button>`).join('')}</div></div></div>`}).join('')}</div>`);
  if(t==='tpl')b=card('Message templates','<span class="mu f12">one text per event and language · only this service sends</span>',`<div class="tw"><table class="tb"><thead><tr><th>Event</th><th>English</th><th>ગુજરાતી</th><th>हिंदी</th></tr></thead><tbody>${Object.keys(TPL).map(k=>`<tr><td class="mono">${k}</td><td>${esc(TPL[k].en)}</td><td class="gu">${esc(TPL[k].gu)}</td><td class="gu">${esc(TPL[k].hi)}</td></tr>`).join('')}</tbody></table></div>`);
@@ -1025,7 +1182,7 @@ function deskSetup(dev){const own=can('setup'),t=own?(dev.stab||'settings'):'age
    <div class="note">${ic('info')}<span>Every earlier MOM entry became a point with its text, person, photo, visit date and number, serial number, due date, state, closing note and author. A second run creates nothing. The earlier screens are switched off only after the owner compares three projects and signs off.</span></div>`)}
    ${card('People to match','<span class="mu f12">from the sheet Revert fills in</span>',`<div class="kv"><div><span>People named in earlier entries</span><b>40</b></div><div><span>Matched to an agency and trade</span><b class="c-ok">31</b></div><div><span>Kept as vendors, listed for review</span><b class="c-wait">9</b></div><div><span>Duplicate spellings merged through the sheet</span><b>4</b></div></div>`)}`}
  if(t==='log')b=card('Messages','<span class="mu f12">every send is logged</span>',`<div class="tw"><table class="tb"><thead><tr><th>When</th><th>To</th><th>Event</th><th>Message</th><th>State</th></tr></thead><tbody>${DB.wa.map(m=>`<tr><td class="mono">${m.on===0?'today':fd(m.on)} ${m.at}</td><td><b>${esc(m.name)}</b><div class="t2 mono">${esc(m.ph)}</div></td><td class="mono">${m.ev}</td><td class="gu">${esc(m.text)}${m.doc?`<div class="t2">${ic('file')}${esc(m.doc.label)}</div>`:''}</td><td>${m.held?pill('held','wait'):pill('sent','ok')}</td></tr>`).join('')}</tbody></table></div>`);
- return dhead('Setup','Master lists and rules. They are data, so they improve with every project.','')+tabsH(Object.assign({},dev,{stab:t}),'stab',own?[['settings','Settings'],['trades','Trades'],['rooms','Room types'],['presets','Site presets'],['sets','Drawing sets'],['agencies','Agencies'],['staff','Staff'],['tpl','Templates'],['log','Messages'],['etl','Earlier MOM']]:[['agencies','Agencies']])+`<div class="stack">${b}</div>`}
+ return dhead('Setup','Master lists and rules. They are data, so they improve with every project.','')+tabsH(Object.assign({},dev,{stab:t}),'stab',own?[['settings','Settings'],['trades','Trades'],['rooms','Room types'],['presets','Site presets'],['sets','Drawing sets'],['agencies','Agencies'],['staff','Staff'],['tpl','Templates'],['log','Messages'],['etl','Earlier MOM']]:cm?[['sets','Drawing sets'],['agencies','Agencies']]:[['agencies','Agencies']])+`<div class="stack">${b}</div>`}
 
 /* ---- apps.js ---- */
 /* The phone apps: staff (every desk function), agency (gu / hi / en), client (two blocks only), and what arrives on WhatsApp. */
@@ -1062,7 +1219,8 @@ function staffHTML(dev){const u=me();
   bar=abar(`Hello, ${esc(u.n)}`,fdw(0)+' · '+roleLabel(u),{cls:'hh',subFirst:1,serif:1,left:`<button type="button" class="avb" data-a="go" data-v="more" aria-label="Profile and more">${av(u.n,'lg')}</button>`,right:`<button type="button" class="ib qib" data-a="go" data-v="questions" aria-label="Questions${nq?': '+nq+' to answer':''}">${ic('chat')}${nq?`<b class="nb">${nq}</b>`:''}</button><button type="button" class="ib" data-a="notes" aria-label="Notifications">${ic('bell')}${newNotes()?'<i class="ndot"></i>':''}</button>`});
   body=`<section class="ink hero"><div class="tbr"><span>Today</span><span>${plural(ps.length,'site')}</span></div><div class="hnum"><b data-cu="${it.length}">${it.length}</b><span>${it.length===1?'thing':'things'} to do<br>right now</span>${first?`<button type="button" class="btn brz" data-a="startq">${ic('play')}<span>Start</span></button>`:''}</div>
     ${first?`<p class="hnext"><span class="lbl">First</span>${esc(first.text)} · ${esc(first.p.name)}</p>`:'<p class="hnext">All clear. Nothing waits for you.</p>'}${street(ps,workShare,p=>p.onb?DB.points.filter(x=>x.pid===p.id&&x.st==='open').length+' open':'configure')}</section>
-   <div class="sech"><h3>To do</h3>${weekChip(u)}</div>${todoList(dev,it)}`}
+   ${actBlock(dev,4)}<div class="sech"><h3>To do</h3>${weekChip(u)}</div>${todoList(dev,it)}`}
+ if(t.s==='acts'){bar=abar('Action required',plural((DB.acts||[]).filter(x=>actMine(x)&&!x.done).length,'open card'),{back:1,serif:1,right:Bt('New','actnew','','sm gold','plus')});body=actBlock(dev,0,true)}
  if(t.s==='projects'){const done=dev.pfilt==='done',ps=done?doneProjects():myProjects();bar=abar('Projects',plural(ps.length,'site')+(done?' · completed':''),{serif:1,right:Bt('New','onb','','sm gold','plus')});
   body=`<div class="chips pfilt"><button type="button" class="chip" data-a="ui" data-v="pfilt=" aria-pressed="${!done}">Active · ${myProjects().length}</button><button type="button" class="chip" data-a="ui" data-v="pfilt=done" aria-pressed="${done}">${ic('check')}Completed · ${doneProjects().length}</button></div><div class="stack">${ps.map(p=>siteCard(p,null,'wide')).join('')||empty(done?'No completed site yet.':'No project is visible to you yet.','folder')}</div>`}
  if(t.s==='project'){const p=pOf(t.id);dev.pid=p.id;hideNav=true;
@@ -1368,6 +1526,40 @@ const A={
  roletog(v){if(!can('setup'))return toast('Only people with Setup change roles.','wait');const [s,r]=v.split('|'),u=stf(s),i=u.roles.indexOf(r),before=[...u.roles];i<0?u.roles.push(r):u.roles.length>1&&u.roles.splice(i,1);
   /* a role given brings its usual access; a role taken away takes what only it brought (the server does the same) */
   if(u.acc){const of=rs=>new Set(rs.flatMap(x=>ACCROLE[x]||[])),keep=of(u.roles),gone=[...of(before.filter(x=>!u.roles.includes(x)))].filter(k=>!keep.has(k)),add=[...of(u.roles.filter(x=>!before.includes(x)))];u.acc=[...new Set([...u.acc,...add])].filter(k=>!gone.includes(k))}},
+ /* Setup › Drawing sets and Agencies (3 Dec 2026) */
+ dtnew(v,el,dev){if(!canMasters())return toast('Only people with Setup or Set up projects change drawing sets.','wait');Object.assign(dev.f,{dt_code:'',dt_n:'',dt_t:'',dt_off:'7',dt_client:false,dt_appr:false});openSheet(dev,'dtedit',{i:null})},
+ dtedit(v,el,dev){const x=DTYPES[+v];if(!x||!canMasters())return;Object.assign(dev.f,{dt_code:x.code,dt_n:x.n,dt_t:x.t||'',dt_off:String(x.off),dt_client:!!x.client,dt_appr:!!x.appr});openSheet(dev,'dtedit',{i:+v})},
+ dtsw(v,el,dev){const f=dev.f;if(v==='client'){f.dt_client=!f.dt_client;if(!f.dt_client)f.dt_appr=false}else if(f.dt_client)f.dt_appr=!f.dt_appr},
+ dodtsave(v,el,dev){const f=dev.f,code=(f.dt_code||'').trim().toUpperCase(),n=(f.dt_n||'').trim(),i=v===''||v==null?null:+v,x=i==null?null:DTYPES[i];
+  if(!n)return toast('Type the drawing’s name.','wait');if(!/^[A-Z0-9][A-Z0-9-]{0,7}$/.test(code))return toast('The code is 1 to 8 letters or digits, e.g. EL.','wait');
+  const same=DTYPES.find(d=>d.code===code&&d!==x);if(same)return toast(`The code ${code} is already used by ${same.n}.`,'wait');
+  OP.dtSave({id:x?x.id:'',code,n,t:f.dt_t||'',client:!!f.dt_client,appr:!!f.dt_appr,off:Math.max(0,Math.min(365,parseInt(f.dt_off,10)||0))});dev.sheet=null;toast(x?`${code} ${n} saved.`:`${code} ${n} added to the drawing sets.`)},
+ agnew(v,el,dev){if(!canMasters())return toast('Only people with Setup or Set up projects change agencies.','wait');Object.assign(dev.f,{ag_n:'',ag_tr:[],ag_l:'gu',agp_count:1,agp_n_0:'',agp_ph_0:'',agp_id_0:''});openSheet(dev,'agedit',{id:''})},
+ agedit(v,el,dev){const g=agOf(v);if(!g||!canMasters())return;const f=dev.f;Object.assign(f,{ag_n:g.n,ag_tr:g.tr.slice(),ag_l:g.lang||'gu',agp_count:Math.max(1,g.people.length)});
+  g.people.forEach((p,i)=>{f['agp_n_'+i]=p.n;f['agp_ph_'+i]=p.ph;f['agp_id_'+i]=p.id||''});if(!g.people.length){f.agp_n_0='';f.agp_ph_0='';f.agp_id_0=''}openSheet(dev,'agedit',{id:g.id})},
+ agtr(v,el,dev){const f=dev.f,tr=f.ag_tr=f.ag_tr||[],i=tr.indexOf(v);i<0?tr.push(v):tr.splice(i,1)},
+ agaddp(v,el,dev){const f=dev.f,i=+f.agp_count||0;f['agp_n_'+i]='';f['agp_ph_'+i]='';f['agp_id_'+i]='';f.agp_count=i+1},
+ agdelp(v,el,dev){const f=dev.f,n=+f.agp_count||0,k=+v;for(let i=k;i<n-1;i++){['n','ph','id'].forEach(x=>f[`agp_${x}_${i}`]=f[`agp_${x}_${i+1}`])}['n','ph','id'].forEach(x=>delete f[`agp_${x}_${n-1}`]);f.agp_count=Math.max(0,n-1)},
+ doagsave(v,el,dev){const f=dev.f,n=(f.ag_n||'').trim();if(!n)return toast('Type the agency’s name.','wait');if(!(f.ag_tr||[]).length)return toast('Tick at least one trade the agency does.','wait');
+  const people=[];for(let i=0;i<(+f.agp_count||0);i++){const pn=(f['agp_n_'+i]||'').trim(),ph=(f['agp_ph_'+i]||'').trim();if(!pn&&!ph)continue;
+   if(ph&&ph.replace(/\D/g,'').replace(/^(91|0)(?=\d{10}$)/,'').length!==10)return toast(`Check the number of ${pn||n}: ten digits.`,'wait');people.push({id:f['agp_id_'+i]||null,n:pn||n,ph})}
+  OP.agSave({id:v||'',n,tr:f.ag_tr,lang:f.ag_l||'gu',people});dev.sheet=null;toast(v?`${n} saved.`:`${n} added to the agencies.`)},
+ /* the small settings menu of a Setup list: filter, tick rows, archive or restore the ticked ones */
+ mopen(v,el,dev){dev.f.menu=dev.f.menu===v?'':v},
+ mview(v,el,dev){const [k,w]=v.split('|');dev.f[k+'view']=w;dev.f[k+'sel']=[];dev.f.menu=''},
+ mpick(v,el,dev){const [k,id]=v.split('|'),sel=dev.f[k+'sel']=dev.f[k+'sel']||[],i=sel.indexOf(id);i<0?sel.push(id):sel.splice(i,1)},
+ mall(v,el,dev){const arch=dev.f[v+'view']==='arch',ids=(v==='dt'?DTYPES:DB.agencies).filter(x=>!!x.arch===arch).map(x=>String(x.id)),sel=dev.f[v+'sel']||[];
+  dev.f[v+'sel']=sel.length===ids.length?[]:ids;dev.f.menu=''},
+ marchive(v,el,dev){if(!canMasters())return;const ids=dev.f[v+'sel']||[];if(!ids.length)return toast('Tick the rows to archive first.','wait');dev.f.menu='';
+  if(v==='dt'){const xs=DTYPES.filter(d=>ids.includes(String(d.id)));
+   return openSheet(dev,'archive',{title:'Archive '+plural(xs.length,'drawing'),sub:'Setup · drawing sets',text:'<b>'+xs.map(d=>esc(d.code+' '+d.n)).join(', ')+'</b><br>They are no longer proposed at onboarding. Drawings already made from them stay on their projects.',a:'domarchive',v})}
+  const gs=DB.agencies.filter(a=>ids.includes(String(a.id))),busy=gs.filter(g=>agProjects(g.id).some(p=>!p.done));
+  if(busy.length)return toast(`${busy.map(g=>g.n).join(', ')} ${busy.length>1?'are agencies':'is the agency'} of an open site. Choose another agency there first, then archive.`,'wait');
+  openSheet(dev,'archive',{title:'Archive '+plural(gs.length,'agency','agencies'),sub:'Setup · agencies',text:'<b>'+gs.map(g=>esc(g.n)).join(', ')+'</b><br>They are no longer offered on a project, their people can no longer sign in to the app, and they get no more reminders. Earlier sites keep their names.',a:'domarchive',v})},
+ domarchive(v,el,dev){const ids=dev.f[v+'sel']||[];ids.forEach(id=>v==='dt'?OP.dtArch(id,true):OP.agArch(id,true));dev.f[v+'sel']=[];dev.sheet=null;
+  toast(`${(v==='dt'?plural(ids.length,'drawing'):plural(ids.length,'agency','agencies'))} archived. They are under the Archived filter.`)},
+ mrestore(v,el,dev){if(!canMasters())return;const ids=dev.f[v+'sel']||[];if(!ids.length)return toast('Tick the rows to restore first.','wait');
+  ids.forEach(id=>v==='dt'?OP.dtArch(id,false):OP.agArch(id,false));dev.f[v+'sel']=[];dev.f.menu='';toast(`${(v==='dt'?plural(ids.length,'drawing'):plural(ids.length,'agency','agencies'))} restored.`)},
  doaddtrade(v,el,dev){const f=dev.f,n=(f.nt_n||'').trim();if(!n)return toast('Type the trade’s name.','wait');const t={id:'t'+TRADES.length,n,s:n.slice(0,5),gu:f.nt_gu||n,hi:f.nt_hi||n};TRADES.push(t);TX[t.id]=t;f.nt_n=f.nt_gu=f.nt_hi='';dev.sheet=null;
   /* added from the project's trades step: it is on for this project at once */
   if(dev.ob){dev.ob.tr[t.id]={on:true,ag:'',by:7,had:false};toast(`Trade “${n}” added and ticked for this project.`)}else toast(`Trade “${n}” added. It is offered at the next onboarding.`)},
@@ -1507,7 +1699,7 @@ function boot(){const root=document.getElementById('app'),html=document.document
  root.addEventListener('input',e=>{const el=e.target,dev=devOf(el);if(el.dataset.m)dev.f[el.dataset.m]=el.value;if(el.dataset.mo&&dev.ob)setPath(dev.ob,el.dataset.mo,el.value);queueSave();if(el.dataset.ri&&!e.isComposing)render()});
  root.addEventListener('change',e=>{const el=e.target,dev=devOf(el);if(el.dataset.top){UI[el.dataset.top]=/^\d+$/.test(el.value)?+el.value:el.value;if(el.dataset.top!=='user'){UI.devs.agency.stack=[{s:'home'}];UI.devs.client.stack=[{s:'home'}]}if(el.dataset.top==='agency')UI.lang.agency=agOf(el.value).lang;return render()}
   if(el.dataset.ui){dev[el.dataset.ui]=el.value;return render()}if(el.dataset.r)render()});
- root.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){const id=e.target.id||'';const b=id.endsWith('_m_text')?'addpt':id.endsWith('_aq')?'aask':/_th_/.test(id)?'thsend':null;if(b){const box=e.target.closest('.composer,.qa'),btn=box&&box.querySelector(`[data-a="${b}"]`);if(btn){e.preventDefault();btn.click()}}
+ root.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){const id=e.target.id||'';const b=id.endsWith('_m_text')?'addpt':id.endsWith('_aq')?'aask':/_th_/.test(id)?'thsend':id.endsWith('_kq')?'actquick':/_ar_ck_\d+$/.test(id)?'arckadd':null;if(b){const box=e.target.closest('.composer,.qa,.kq,.ckl'),btn=box&&box.querySelector(`[data-a="${b}"]`);if(btn){e.preventDefault();btn.click()}}
    /* Enter on a date typed in the calendar uses it; Enter on what has to change sends it back */
    const own=id.endsWith('_cal_t')?'.calw .use':id.endsWith('_pc_note')?'.ovl [data-a="dochange"]':null,ob=own&&e.target.closest('.dlg')&&e.target.closest('.dlg').querySelector(own);if(ob){e.preventDefault();ob.click()}}
   if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('g[data-a]')){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}))}});
@@ -1519,6 +1711,45 @@ function boot(){const root=document.getElementById('app'),html=document.document
  if(back){UI.restored=true;if(Object.values(UI.devs).some(d=>d.signed))toast('Welcome back. Everything is where you left it.')}
  if(!back)intro();
  render();BOOT=false}
+
+/* ---------- Home › Action required: the buttons ---------- */
+Object.assign(A,{
+ actnew(v,el,dev){actForm(dev,null,{list:v==='list',t:(dev.f.kq||'').trim()});dev.f.kq='';openSheet(dev,'act',{});UI.focus=dev.id+(v==='list'?'_ar_ck_0':'_ar_t')},
+ actopen(v,el,dev){const x=actOf(v);if(!x)return;openSheet(dev,'actv',{id:x.id})},
+ /* only the one who made a card changes it (the server says the same) */
+ actedit(v,el,dev){const x=actOf(v);if(!x)return;if(!x.ed)return toast('Only '+actName(x.by,x.byn)+', who made this card, can change it.','wait');actForm(dev,x);openSheet(dev,'act',{id:x.id})},
+ /* Keep's "Take a note…": Enter (or Add) puts it on the board at once, for today, for oneself */
+ actquick(v,el,dev){const t=(dev.f.kq||'').trim();if(!t)return A.actnew('',el,dev);OP.actSave({t,tx:'',ck:[],due:0,to:UI.user,ty:'todo',col:'',pin:false,link:null});dev.f.kq='';if(dev.f.kf==='gave'||dev.f.kf==='done')dev.f.kf='all';UI.focus=dev.id+'_kq';toast('Added for today. Tap the card to give it a date, a person or a list.')},
+ actsave(v,el,dev){const f=dev.f,ck=[];for(let i=0;i<(+f.ar_ckn||0);i++){const t=String(f['ar_ck_'+i]||'').trim();if(t)ck.push({t,on:!!f['ar_ckon_'+i]})}
+  const t=String(f.ar_t||'').trim(),tx=String(f.ar_tx||'').trim();if(!t&&!tx&&!ck.length)return toast('Write what needs doing.','wait');
+  const due=dueOf(f,'ar_due');if(isNaN(due))return toast(DMYHINT,'wait');
+  const x=v?actOf(v):null;let link=null;if(f.ar_lk==='keep')link=x?x.link:null;else if(f.ar_lk){link=actLink(f.ar_lk,f.ar_lid);if(!link)return toast('Choose what it is about, or tap Nothing.','wait')}
+  const r=OP.actSave({id:v||'',t,tx,ck,due,to:f.ar_to||UI.user,ty:f.ar_ty||'todo',col:f.ar_col||'',pin:!!f.ar_pin,link});
+  if(x&&!!x.pin!==!!f.ar_pin)OP.actPin(r.id,!!f.ar_pin);else if(!x&&f.ar_pin)OP.actPin(r.id,true);
+  dev.sheet=null;const other=f.ar_to&&f.ar_to!==UI.user;if(!x&&(dev.f.kf==='done'||(other&&dev.f.kf==='me')||(!other&&dev.f.kf==='gave')))dev.f.kf='all';
+  toast(x?'Saved.':other?'Given to '+stf(f.ar_to).n+'. They get a notification on their phone.':'Added.')},
+ actdone(v,el,dev){if(!actOf(v))return;dev.f.ad_fb='';dev.f.ad_nx='1';delete dev.f.ad_nx_c;delete dev.f.ad_nx_t;openSheet(dev,'actd',{id:v});UI.focus=dev.id+'_ad_fb'},
+ actfin(v,el,dev){OP.actDone(v,String(dev.f.ad_fb||'').trim(),null);dev.sheet=null;toast('Done. It stays under Done for 30 days.')},
+ actfinnx(v,el,dev){const nx=dueOf(dev.f,'ad_nx');if(isNaN(nx))return toast(DMYHINT,'wait');OP.actDone(v,String(dev.f.ad_fb||'').trim(),nx);dev.sheet=null;toast('Done. It comes back '+(nx===1?'tomorrow':'on '+fd(nx))+'.')},
+ actreopen(v,el,dev){OP.actReopen(v);dev.sheet=null;toast('Open again.')},
+ actdel(v,el,dev){if(!dev.f.ar_del){dev.f.ar_del=true;return}OP.actDel(v);dev.sheet=null;toast('Deleted.')},
+ actpin(v,el,dev){const x=actOf(v);if(x)OP.actPin(v,!x.pin)},
+ actpal(v,el,dev){dev.f.kpal=dev.f.kpal===v?'':v},
+ actcol(v,el,dev){const i=v.lastIndexOf('|');OP.actCol(v.slice(0,i),v.slice(i+1));dev.f.kpal=''},
+ actck(v,el,dev){const i=v.lastIndexOf('|'),id=v.slice(0,i),k=+v.slice(i+1),x=actOf(id);if(x&&x.ck[k])OP.actCheck(id,k,!x.ck[k].on)},
+ actall(v,el,dev){if(dev.phone)dev.stack.push({s:'acts'});else dev.f.kall=!dev.f.kall},
+ /* what a card is about: its screen here; in the back office on the desk when there is no screen for it */
+ actlink(v,el,dev){const x=actOf(v),l=x&&x.link;if(!l)return;dev.sheet=null;
+  if(l.k==='drawing'&&dOf(l.id))return openDwg(dev,l.id);
+  if(['project','task','client'].includes(l.k)&&l.pid&&pOf(l.pid))return openProj(dev,l.pid,l.k==='client'?'client':l.k==='task'?'tasks':'picture');
+  if(l.k==='agency'&&!dev.phone&&canSec('setup')){dev.sec='setup';dev.stab='agencies';return}
+  if(!dev.phone&&l.url){window.open(l.url,'_blank','noopener');return}
+  toast('Open it on the desk.','wait')},
+ arckadd(v,el,dev){const i=+dev.f.ar_ckn||0;dev.f['ar_ck_'+i]='';dev.f['ar_ckon_'+i]=false;dev.f.ar_ckn=i+1;UI.focus=dev.id+'_ar_ck_'+i},
+ arckdel(v,el,dev){const f=dev.f,n=+f.ar_ckn||0,k=+v;for(let i=k;i<n-1;i++){f['ar_ck_'+i]=f['ar_ck_'+(i+1)];f['ar_ckon_'+i]=f['ar_ckon_'+(i+1)]}delete f['ar_ck_'+(n-1)];delete f['ar_ckon_'+(n-1)];f.ar_ckn=Math.max(0,n-1)},
+});
+/* choosing another kind of "About" clears the record chosen for the previous kind */
+{const set0=A.set;A.set=function(v,el,dev){const r=set0.apply(A,arguments);if(String(v).startsWith('ar_lk='))dev.f.ar_lid='';return r}}
 
 /* ---- mobile.js ---- */
 /* The adapter between the approved screens, the back end and the phone.
@@ -1592,6 +1823,7 @@ Object.assign(STR,{
  n_pt:{en:'Points and site visits',gu:'મુદ્દા અને સાઇટ મુલાકાત',hi:'बिंदु और साइट विज़िट'},n_pt2:{en:'A point is written for you or confirmed',gu:'તમારા માટે મુદ્દો લખાય કે કન્ફર્મ થાય',hi:'आपके लिए बिंदु लिखा जाए या पुष्टि हो'},
  n_bl:{en:'Bills',gu:'બિલ',hi:'बिल'},n_bl2:{en:'A bill is asked, returned, accepted or paid',gu:'બિલ માંગવામાં આવે, પરત થાય, સ્વીકારાય કે ચૂકવાય',hi:'बिल माँगा जाए, लौटे, स्वीकार हो या भुगतान हो'},
  n_rm:{en:'Reminders',gu:'રિમાઇન્ડર',hi:'रिमाइंडर'},n_rm2:{en:'Revert reminds you of one item',gu:'Revert કોઈ એક બાબત યાદ અપાવે',hi:'Revert किसी एक बात की याद दिलाए'},
+ privacy:{en:'Privacy policy',gu:'ગોપનીયતા નીતિ',hi:'गोपनीयता नीति'},privacy2:{en:'What the app keeps, and how to have it deleted',gu:'એપ શું રાખે છે અને તે કેવી રીતે કાઢી શકાય',hi:'ऐप क्या रखता है और उसे कैसे हटवाएँ'},
  n_test:{en:'Send a test notification',gu:'ટેસ્ટ સૂચના મોકલો',hi:'टेस्ट सूचना भेजें'},n_test2:{en:'Checks that this phone gets Revert’s notifications',gu:'આ ફોન પર Revertની સૂચનાઓ આવે છે કે નહીં તે જુએ છે',hi:'देखता है कि इस फ़ोन पर Revert की सूचनाएँ आती हैं'},n_sent:{en:'Sent. It arrives on this phone in a few seconds.',gu:'મોકલી. થોડી સેકન્ડમાં આ ફોન પર આવશે.',hi:'भेज दी। कुछ सेकंड में इस फ़ोन पर आएगी।'},
  lock:{en:'App lock',gu:'એપ લોક',hi:'ऐप लॉक'},lock1:{en:'Unlock with fingerprint or face',gu:'ફિંગરપ્રિન્ટ કે ચહેરાથી ખોલો',hi:'फ़िंगरप्रिंट या चेहरे से खोलें'},lock2:{en:'The app asks before it opens. Your phone’s own lock is used.',gu:'એપ ખૂલતાં પહેલાં પૂછશે. ફોનનું પોતાનું લોક વપરાય છે.',hi:'ऐप खुलने से पहले पूछेगा। फ़ोन का अपना लॉक इस्तेमाल होता है।'},
  lockafter:{en:'Ask again',gu:'ફરી પૂછો',hi:'फिर पूछें'},la0:{en:'At once',gu:'તરત',hi:'तुरंत'},la60:{en:'After 1 min',gu:'1 મિનિટ પછી',hi:'1 मिनट बाद'},la300:{en:'After 5 min',gu:'5 મિનિટ પછી',hi:'5 मिनट बाद'},
@@ -1625,7 +1857,7 @@ const setFeatures=()=>{document.documentElement.dataset.nof=Object.keys(DB.featu
 function applySnapshot(s){setMasters(s.masters);setDay(s.today_date);
  const seq=DB&&DB.seq&&DB.seq.ptid>=LOCAL0?DB.seq:localSeq();
  DB=Object.assign(seed(),{seq,set:s.set,staff:s.staff,agencies:s.agencies,projects:s.projects,drawings:s.drawings,visits:s.visits,points:s.points,bills:s.bills,wa:s.wa||[],notes:s.notes||[],
-  features:s.features,mytasks:s.mytasks||[],today:s.today||[],company:s.company,prefix:'',admin:false,today_date:s.today_date,role:s.role||'staff'});
+  features:s.features,mytasks:s.mytasks||[],today:s.today||[],company:s.company,prefix:'',admin:false,today_date:s.today_date,role:s.role||'staff',acts:s.acts||[]});
  DB.projects.forEach(p=>{if(p.pic)p.pic.noDwg=(p.pic.noDwg||[]).map(x=>p.lines.find(l=>l.id===x.id)).filter(Boolean)});
  if(s.me_info){APP.s.me=s.me_info;local('me',{me:s.me_info}).catch(()=>{})}
  bind(s);setFeatures();markQueue()}
@@ -1719,6 +1951,14 @@ const addtrade0=A.doaddtrade;A.doaddtrade=function(v,el,dev){const f=dev.f,a={na
 wrapOP('addPhase',(ph,t,n)=>sync('add_phase',{trade:t,name:n}));
 wrapOP('delPhase',(r,t,id)=>sync('del_phase',{phase:id}));
 wrapOP('complete',(r,p,on)=>sync('complete',{project:p.id,on:!!on}));
+/* Home › Action required (4 Dec 2026): each card is an activity on the server; a new card's id follows the server's */
+wrapOP('actSave',(x,o)=>sync('act_save',{id:o.id||'',t:o.t,tx:o.tx,ck:o.ck,due:o.due,to:o.to,ty:o.ty,col:o.col,pin:!!o.pin,link:o.link?{k:o.link.k,id:o.link.id}:null},x.id));
+wrapOP('actDone',(x,id,fb,nx)=>sync('act_done',{id,fb:fb||'',nx:nx==null?null:nx}));
+wrapOP('actReopen',(x,id)=>sync('act_reopen',{id}));
+wrapOP('actDel',(r,id)=>sync('act_delete',{id}));
+wrapOP('actPin',(x,id,on)=>sync('act_pin',{id,on:!!on}));
+wrapOP('actCol',(x,id,col)=>sync('act_colour',{id,col:col||''}));
+wrapOP('actCheck',(x,id,i,on)=>sync('act_check',{id,i,on:!!on}));
 wrapOP('agencyDone',(r,x,note)=>send('POST','/agency/points/'+num(x.id)+'/done',{note:note||'',photo:takeImg('ad_photo')}));
 wrapOP('seenNotes',()=>send('POST','/me/notifications/seen',{}));
 wrapOP('sendParty',(n,v,key)=>{if(n)sync('send_party',{visit:v.id,key})});
@@ -1903,7 +2143,7 @@ function profileBody(dev){const s=APP.s,me=s.me||{},pf=s.prefs,push=(me.prefs||{
     <button type="button" class="rw lk" data-a="pclear"><div class="m"><div class="t1">${T('clear')}</div><div class="t2">${T('clear2')}</div></div><div class="r">${ic('chev','mu')}</div></button></div>`,solid)}
   ${!WEB&&devs.length>1?card(T('devices'),'',`<div class="rows">${devs.map(d=>`<div class="rw"><span class="mi">${ic('phone')}</span><div class="m"><div class="t1">${esc(d.name)}</div><div class="t2">${d.this?T('thisdev'):esc(seenOn(d.last_seen))}</div></div><div class="r">${d.this?'':Bt(T('signout'),'pdevout',d.id,'sm')}</div></div>`).join('')}</div>`,solid):''}
   ${role==='staff'?card(T('account'),'',`<div class="rows"><button type="button" class="rw lk" data-a="sheet" data-v="chpw"><span class="mi">${ic('lock')}</span><div class="m"><div class="t1">${T('chpw')}</div></div><div class="r">${ic('chev','mu')}</div></button></div>`):''}
-  ${WEB?'':card(T('about'),'',`<div class="kv"><div><span>${T('version')}</span><b class="mono">${esc(s.version)}${s.build?' ('+esc(s.build)+')':''}</b></div>${role==='staff'||s.base!==s.defaultBase?`<div><span>${T('server')}</span><b class="mono">${esc(s.base.replace(/^https?:\/\//,''))}</b></div>`:''}</div>`,solid)}
+  ${WEB?'':card(T('about'),'',`<div class="kv"><div><span>${T('version')}</span><b class="mono">${esc(s.version)}${s.build?' ('+esc(s.build)+')':''}</b></div>${role==='staff'||s.base!==s.defaultBase?`<div><span>${T('server')}</span><b class="mono">${esc(s.base.replace(/^https?:\/\//,''))}</b></div>`:''}</div><div class="rows"><button type="button" class="rw lk" data-a="pprivacy"><span class="mi">${ic('lock')}</span><div class="m"><div class="t1">${T('privacy')}</div><div class="t2">${T('privacy2')}</div></div><div class="r">${ic('chev','mu')}</div></button></div>`,solid)}
   ${WEB?'':Bt(T('signout'),'signout',null,'blk','out')}<p class="ver">Revert Architects · Ahmedabad</p></div>`}
 A.pset=function(v,el,dev){const i=v.indexOf('='),k=i<0?v:v.slice(0,i),val=i<0?null:v.slice(i+1),pf=APP.s.prefs,me=APP.s.me;
  if(k.startsWith('push.')){const key=k.slice(5),push=(me.prefs=me.prefs||{push:{}}).push;push[key]=!push[key];api('PUT','/me/preferences',{push:{[key]:push[key]}}).catch(e=>{push[key]=!push[key];toast(e.message,'bad');render()});return}
@@ -1913,6 +2153,8 @@ A.plang=function(v,el,dev){const k=APP.role==='client'?'client':'agency';UI.lang
 A.alang=A.plang;A.clang=function(v,el,dev){A.plang(UI.lang.client==='en'?'gu':'en',el,dev)};
 A.theme=function(){A.pset('theme='+(APP.s.prefs.theme==='dark'?'light':'dark'))};
 A.psend=function(){pump();toast(UI.offline?T('offline'):'Sending…','wait')};
+/* the privacy page the stores link to (it opens in the phone's browser) */
+A.pprivacy=function(){local('open-url',{url:'https://erp.revert.co.in/app/privacy'})};
 /* a test notification, all the way through the server and Google to this phone */
 A.ptest=function(){api('POST','/me/device/test',{}).then(r=>{toast(r.sent?T('n_sent'):(r.reason||T('n_test')),r.sent?'':'bad');render()}).catch(e=>{toast(e.message,'bad');render()})};
 A.prefresh=function(){reload(false,true).then(()=>{if(!UI.offline)toast('Up to date.')})};
@@ -1966,6 +2208,8 @@ window.__back=function(){const d=myDev();let done=true;
 window.__push=function(n){if(!APP.role)return;toast(n.body||n.title||'');render();if(!APP.queue.length&&!UI.offline)reload(true)};
 window.__pushOpen=async function(n){if(!APP.role)return;try{await reload(true,true)}catch(e){}
  const role=APP.role,d=UI.devs[role],home={s:role==='staff'?'today':'home'},pid=+n.pid||0;let t=null;
+ /* a card of Action required: Home, with the card open (the morning list of what is due: Home) */
+ if(role==='staff'&&(n.event==='act_given'||n.event==='act_due')){d.stack=[home];d.f.kf='me';const x=n.act&&actOf(n.act);d.sheet=x?{k:'actv',id:x.id}:null;return render()}
  if(n.dwg&&dOf(n.dwg))t={s:'dwg',id:n.dwg};
  else if(role==='agency'&&n.pt&&ptOf(n.pt))t={s:'point',id:n.pt};
  else if(role==='agency'&&n.bill&&billOf(n.bill))t={s:'bill',id:n.bill};

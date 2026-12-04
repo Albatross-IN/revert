@@ -5,3 +5,4 @@ from . import test_desk_mom
 from . import test_desk_notify
 from . import test_review_login
 from . import test_desk_setup
+from . import test_desk_actions
