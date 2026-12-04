@@ -84,8 +84,13 @@ class TestDeskActions(RvtCommon):
         self.assertFalse(act.active)
         row = self.cards(self.coordinator)[made["id"]]
         self.assertEqual((row["done"], row["doneOn"], row["fb"]), (True, 0, "Sent on WhatsApp"))
+        self.assertTrue(act.rvt_done_at)
+        self.assertRegex(row["doneT"], r"^\d{1,2}:\d\d [ap]m$", "the time it was done")
+        self.assertRegex(row["atT"], r"^\d{1,2}:\d\d [ap]m$", "the time it was made")
         self.op(self.coordinator, "act_reopen", {"id": made["id"]})
         self.assertTrue(act.active)
+        self.assertFalse(act.rvt_done_at)
+        self.assertEqual(self.cards(self.coordinator)[made["id"]]["doneT"], "")
         self.assertFalse(self.cards(self.designer)[made["id"]]["done"])
         self.op(self.coordinator, "act_delete", {"id": made["id"]})
         self.assertFalse(act.exists())
@@ -109,30 +114,50 @@ class TestDeskActions(RvtCommon):
             made = self.op(self.coordinator, "act_save", {"t": "Check the sheet", "link": {"k": "drawing", "id": "d%s" % drawing.id}})
             self.assertEqual(self.cards(self.coordinator)[made["id"]]["link"]["id"], "d%s" % drawing.id)
 
-    def test_activities_from_the_back_office(self):
-        task = self.env["project.task"].create({"name": "Hand-made", "project_id": self.project.id})
-        kind = self.env["mail.activity.type"].create({"name": "Site check"})
-        act = self.Activity.with_user(self.coordinator).sudo().create({  # given in the back office by the coordinator
+    def test_activities_from_the_back_office_are_not_cards(self):
+        """Owner, 4 Dec 2026: "keep the MOM flow as it is, where it was": no MOM, no other back-office activity."""
+        task = self.env["project.task"].create({"name": "MoM", "project_id": self.project.id})
+        todo = self.Activity.with_user(self.coordinator).sudo().create({  # a to-do of the MOM flow, in the back office
             "res_model_id": self.env["ir.model"]._get_id("project.task"), "res_id": task.id,
-                                    "user_id": self.designer.id, "activity_type_id": kind.id, "summary": "Look at it",
-                                    "date_deadline": self.days(-1)})
-        mom = self.env["mail.activity.type"].create({"name": "MOM"})
-        old = self.Activity.create({"res_model_id": self.env["ir.model"]._get_id("project.task"), "res_id": task.id,
-                                    "user_id": self.designer.id, "activity_type_id": mom.id, "date_deadline": self.days(0)})
-        rows = self.cards(self.designer)
-        self.assertNotIn("ac%s" % old.id, rows, "the earlier MOM is not a card")
-        row = rows["ac%s" % act.id]
-        self.assertEqual((row["ty"], row["tyn"], row["due"], row["link"]["k"], row["link"]["pid"]),
-                         ("other", "Site check", -1, "task", self.project.id))
-        # made by someone else: the person it is for does not change it, but does it, and reschedules it
-        self.assertFalse(row["ed"])
+            "user_id": self.designer.id, "activity_type_id": self.env.ref("mail.mail_activity_data_todo").id,
+            "summary": "Minutes of meeting", "date_deadline": self.days(-1)})
+        mom = self.Activity.create({"res_model_id": self.env["ir.model"]._get_id("project.task"), "res_id": task.id,
+                                    "user_id": self.designer.id, "date_deadline": self.days(0),
+                                    "activity_type_id": self.env["mail.activity.type"].create({"name": "MOM"}).id})
+        for user in (self.designer, self.coordinator, self.principal):
+            rows = self.cards(user)
+            self.assertNotIn("ac%s" % todo.id, rows)
+            self.assertNotIn("ac%s" % mom.id, rows)
+        for name, args in (("act_done", {"id": "ac%s" % todo.id}), ("act_pin", {"id": "ac%s" % todo.id, "on": True}),
+                           ("act_save", {"id": "ac%s" % todo.id, "t": "x"})):
+            with self.assertRaises(UserError, msg=name):
+                self.op(self.coordinator, name, args)
+        self.assertTrue(todo.active)
+        self.assertEqual(todo.summary, "Minutes of meeting")
+        made = self.op(self.designer, "act_save", {"t": "Mine"})
+        self.assertTrue(self.card(made["id"]).rvt_card)
+
+    def test_whoever_sees_every_project_follows_everyone(self):
+        self.assertIn("allprojects", self.principal.rvt_access())
+        self.assertNotIn("allprojects", self.designer2.rvt_access())
+        made = self.op(self.coordinator, "act_save", {"t": "Check the lift drawing", "to": "s%s" % self.designer.id, "due": 1})
+        mine = self.op(self.designer, "act_save", {"t": "Designer's own note"})
+        rows = self.cards(self.principal)
+        self.assertIn(made["id"], rows)
+        self.assertIn(mine["id"], rows)
+        self.assertEqual((rows[made["id"]]["to"], rows[made["id"]]["by"], rows[made["id"]]["ed"]),
+                         ("s%s" % self.designer.id, "s%s" % self.coordinator.id, False))
+        self.assertNotIn(mine["id"], self.cards(self.designer2), "the others still see only their own")
+        # following is reading: the principal pins it for themselves, but does not do or change it
+        self.op(self.principal, "act_pin", {"id": made["id"], "on": True})
+        self.assertTrue(self.cards(self.principal)[made["id"]]["pin"])
+        self.assertFalse(self.cards(self.designer)[made["id"]]["pin"])
+        for name, args in (("act_done", {"id": made["id"]}), ("act_check", {"id": made["id"], "i": 0, "on": True}),
+                           ("act_save", {"id": made["id"], "t": "x"})):
+            with self.assertRaises(AccessError, msg=name):
+                self.op(self.principal, name, args)
         with self.assertRaises(AccessError):
-            self.op(self.designer, "act_save", {"id": row["id"], "t": "Look at it again", "ty": "other", "due": 3, "link": row["link"]})
-        # changed on the desk by the one who made it: its kind and what it is about stay
-        self.op(self.coordinator, "act_save", {"id": row["id"], "t": "Look at it again", "ty": "other", "due": 3, "link": row["link"],
-                                             "to": "s%s" % self.designer.id})
-        self.assertEqual((act.summary, act.activity_type_id, act.res_model, act.res_id, act.date_deadline, act.user_id),
-                         ("Look at it again", kind, "project.task", task.id, self.days(3), self.designer))
+            self.op(self.designer2, "act_pin", {"id": mine["id"], "on": True})
 
     def test_done_and_reschedule(self):
         made = self.op(self.coordinator, "act_save", {
@@ -148,6 +173,7 @@ class TestDeskActions(RvtCommon):
                           again.res_id, again.date_deadline, again.rvt_colour, again.rvt_pin_ids, again.active),
                          ("Chase the glass vendor", act.note, act.activity_type_id, self.designer, self.coordinator,
                           "project.project", self.project.id, self.days(2), "sky", self.designer, True))
+        self.assertTrue(again.rvt_card)
         rows = self.cards(self.coordinator)
         self.assertTrue(rows[made["id"]]["done"])
         self.assertEqual((rows[done["next"]]["due"], rows[done["next"]]["ed"]), (2, True), "still the giver's to change")

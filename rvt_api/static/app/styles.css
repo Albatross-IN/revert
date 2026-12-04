@@ -692,8 +692,16 @@ video.vfull{position:fixed;inset:0;width:100vw;height:100vh;background:#000;z-in
 .kq{display:flex;align-items:center;gap:6px;background:var(--pane);border:1px solid var(--edge);border-radius:16px;padding:5px 5px 5px 6px;box-shadow:var(--sh);transition:box-shadow .2s}
 .kq:focus-within{box-shadow:var(--sh2),0 0 0 2px var(--pri-s)}.kq .inp{flex:1;border:0;background:transparent;box-shadow:none;padding:9px 8px;font-weight:600}.kq .inp:focus{box-shadow:none}
 .kq .ib.sm{width:34px;height:34px;border-radius:11px;box-shadow:none;border-color:transparent;background:transparent}.kq .ib.sm:hover{background:var(--well)}
-.chips.scroll.kf{margin-inline:-2px;padding:2px 2px 4px;flex:0 0 auto}.chip b{font-weight:750}
-.kl{display:flex;align-items:center;gap:5px;margin:2px 4px -2px}.kl .i{width:12px;height:12px}
+.chips.scroll.kf{margin-inline:-2px;padding:2px 2px 4px;flex:0 0 auto;flex-wrap:wrap;overflow:visible;row-gap:6px}.chip b{font-weight:750}
+.kl{display:flex;align-items:center;gap:5px;margin:2px 4px -2px}
+.ksr{display:flex;align-items:center;gap:6px;min-width:0}
+.ksq{flex:1;min-width:0;display:flex;align-items:center;gap:6px;background:var(--pane);border:1px solid var(--edge);border-radius:14px;padding:3px 4px 3px 11px;transition:box-shadow .2s}.ksq:focus-within{box-shadow:0 0 0 2px var(--pri-s)}
+.ksq>.i{width:16px;height:16px;color:var(--mute);flex:none}.ksq .inp{flex:1;min-width:60px;border:0;background:transparent;box-shadow:none;padding:8px 2px}.ksq .inp:focus{box-shadow:none}
+.ksq .ib.sm,.ksr>.kdb{width:34px;height:34px;border-radius:11px;box-shadow:none;border-color:transparent;background:transparent;flex:none;position:relative}.ksr>.kdb{background:var(--pane);border:1px solid var(--edge)}.ksr>.kdb[aria-pressed="true"]{background:var(--pri-s);color:var(--pri-t);border-color:transparent}
+.kdd{position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--pri)}
+.kpt{display:inline-flex;align-items:center;gap:5px;max-width:60%;padding:3px 6px 3px 3px;border-radius:10px;background:var(--pri-s);color:var(--pri-t);font-size:12.5px;font-weight:700;flex:none}.kpt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.kpt .i{width:12px;height:12px;flex:none}.kpt .av.sm{width:20px;height:20px;font-size:8.5px;border-radius:7px}
+.kpp{align-items:center}.kpp>.lbl{flex:none;margin-right:2px}.kpp .chip .av.sm{width:18px;height:18px;font-size:8px;border-radius:6px;margin-left:-4px}
+.kdf{display:flex;flex-direction:column;gap:6px}.kdr{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}.kdr .duew,.kdr .chips{display:inline-flex;flex:none;width:auto}.kl .i{width:12px;height:12px}
 .kblk{container-type:inline-size}
 .kgrid{display:flex;flex-direction:column;gap:8px}
 .kc{--kb:var(--pane);--kl:var(--edge);background:radial-gradient(260px circle at var(--mx,-400px) var(--my,-400px),var(--spot),transparent 70%),var(--kb);border-color:var(--kl);padding:12px 12px 12px 13px;gap:11px;cursor:pointer;text-align:left;min-width:0}.kc:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
@@ -703,6 +711,7 @@ video.vfull{position:fixed;inset:0;width:100vw;height:100vh;background:#000;z-in
 .kc-tx{font-size:13px;line-height:1.45;color:var(--ink2);white-space:pre-line;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;margin:0}
 .kc-f{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-top:7px;font-size:11.5px;min-width:0}
 .kc-ckn{display:inline-flex;align-items:center;gap:4px;font-weight:700;color:var(--ink2)}.kc-ckn .i{width:13px;height:13px}
+.kc-at{display:inline-flex;align-items:center;gap:4px;color:var(--mute);font-weight:600;white-space:nowrap}.kc-at .i{width:12px;height:12px}
 .kc .r{align-items:center;align-self:center;gap:4px}.kc .r .ib.sm{width:34px;height:34px;border-radius:11px;box-shadow:none;border-color:transparent;background:transparent}.kc .r .ib.sm:hover{background:var(--well2)}
 .kc-pin{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;color:var(--mute);transition:opacity .2s,background .2s,color .2s}.kc-pin .i{width:16px;height:16px}.kc-pin:hover{background:var(--well2);color:var(--ink)}
 .kc-pin[aria-pressed="true"]{color:var(--brand-t)}.kc-pin[aria-pressed="true"] .i{fill:currentColor}
