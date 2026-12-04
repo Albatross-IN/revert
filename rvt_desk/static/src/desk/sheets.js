@@ -91,7 +91,7 @@ SHEETS.cal=(dev,s)=>{const typed=dev.f.cal_t||'',to=parseDMY(typed);if(to!=null&
  let cells='<i></i>'.repeat(first.getUTCDay());
  for(let d=1;d<=n;d++){const o=Math.round((Date.UTC(y,m,d)-BASE)/864e5),mk=marks[o]||0;
   cells+=`<button type="button" class="cd${o===0?' now':''}${o<0?' past':''}${to===o?' typed':''}" data-a="calset" data-v="${o}" aria-pressed="${sel===o}" aria-label="${d} ${MONF[m]} ${y}${mk&1?', a visit':''}${mk&2?', points due':''}"><b>${d}</b>${mk?`<span>${mk&1?'<i class="v"></i>':''}${mk&2?`<i class="d${o<0?' late':''}"></i>`:''}</span>`:''}</button>`}
- return {title:ui?'Visits by date':'By which date',sub:ui?'Choose a day: its visits, and the points that fall due on it':'Tap the day, or type it',
+ return {title:ui?'Visits by date':s.key==='kd_fr'?'From which date':s.key==='kd_to'?'Up to which date':'By which date',sub:ui?'Choose a day: its visits, and the points that fall due on it':'Tap the day, or type it',
   body:`<div class="calw"><div class="calh"><button type="button" class="ib" data-a="calmo" data-v="-1" aria-label="The month before">${ic('back')}</button><b>${MONF[m]} ${y}</b><button type="button" class="ib" data-a="calmo" data-v="1" aria-label="The month after">${ic('chev')}</button></div>
    <div class="calg wd">${DOW.map(w=>`<span>${w}</span>`).join('')}</div><div class="calg">${cells}</div>
    ${ui?`<div class="legend"><span><i class="sw gold"></i>a visit</span><span><i class="sw due"></i>points due</span><span><i class="sw late"></i>past their date</span></div>`:''}
@@ -277,19 +277,18 @@ SHEETS.act=(dev,s)=>{const f=dev.f,x=s.id?actOf(s.id):null,u=UI.user,n=+f.ar_ckn
  foot:(x?`<button type="button" class="btn ghost bad" data-a="actdel" data-v="${esc(x.id)}">${ic('x')}<span>${f.ar_del?'Delete for good?':'Delete'}</span></button>`:'')+cancelB()
   +Bt(x?'Save':'Add','actsave',x?x.id:'','gold','check')}};
 /* a card as it reads: the checklist ticks here; Edit only for the one who made it; Done for both */
-const actName=(id,n)=>{const o=stf(id);return o.id?o.full||o.n:(n||'Office')};
-SHEETS.actv=(dev,s)=>{const x=actOf(s.id),u=UI.user;if(!x)return {title:'Action required',body:`<div class="card">${empty('That card is not there any more.')}</div>`,foot:cancelB()};
+SHEETS.actv=(dev,s)=>{const x=actOf(s.id),u=UI.user,party=x&&(x.to===u||x.by===u);if(!x)return {title:'Action required',body:`<div class="card">${empty('That card is not there any more.')}</div>`,foot:cancelB()};
  const ck=x.ck||[],late=!x.done&&x.due<0,url=x.link&&x.link.url;
  const when=x.done?`<span class="c-ok">${ic('check')} done${x.doneOn!=null?' '+esc(dueW(x.doneOn)):''}</span>`:`<span class="${dueCls(x.due)}"><b>${late?'late · ':''}${esc(dueW(x.due))}</b> · ${esc(fd(x.due))}</span>`;
- return {title:actTy(x)+(x.done?' · done':''),sub:x.by===u?(x.to===u?'Yours':'You gave it'):'Given by '+actName(x.by,x.byn),
+ return {title:actTy(x)+(x.done?' · done':''),sub:x.by===u?(x.to===u?'Yours':'You gave it'):party?'Given by '+actName(x.by,x.byn):(x.to===x.by?actName(x.to,x.ton)+"'s own":actName(x.by,x.byn)+' → '+actName(x.to,x.ton)),
  body:`<div class="kfm kview ${x.col?'k-'+x.col:''}">${x.t?`<h3>${esc(x.t)}</h3>`:''}${x.tx?`<p class="kc-tx">${esc(x.tx)}</p>`:''}
-   ${ck.length?`<ul class="kc-ck">${ck.map((c,i)=>`<li><button type="button" class="kc-cb" data-a="actck" data-v="${esc(x.id)}|${i}" aria-pressed="${!!c.on}" aria-label="${c.on?'Untick':'Tick'}: ${esc(c.t)}"><i class="box">${ic('check')}</i></button><span class="${c.on?'on':''}">${esc(c.t)}</span></li>`).join('')}</ul>`:''}</div>
-  <dl class="kfacts"><dt>When</dt><dd>${when}</dd><dt>For</dt><dd>${x.to===u?'Me':esc(actName(x.to,x.ton))}</dd><dt>Given by</dt><dd>${x.by===u?'Me':esc(actName(x.by,x.byn))}</dd>
+   ${ck.length?`<ul class="kc-ck">${ck.map((c,i)=>`<li>${party?`<button type="button" class="kc-cb" data-a="actck" data-v="${esc(x.id)}|${i}" aria-pressed="${!!c.on}" aria-label="${c.on?'Untick':'Tick'}: ${esc(c.t)}"><i class="box">${ic('check')}</i></button>`:`<span class="kc-cb" aria-pressed="${!!c.on}"><i class="box">${ic('check')}</i></span>`}<span class="${c.on?'on':''}">${esc(c.t)}</span></li>`).join('')}</ul>`:''}</div>
+  <dl class="kfacts"><dt>${x.done?'Was due':'When'}</dt><dd>${x.done?esc(dueW(x.due))+' · '+esc(fd(x.due)):when}</dd>${x.done&&x.doneOn!=null?`<dt>Done</dt><dd class="c-ok">${ic('check')} ${esc(actWhen(x.doneOn,x.doneT))}${x.doneOn<-1?' · '+esc(fd(x.doneOn)):''}</dd>`:''}${x.at!=null?`<dt>Made</dt><dd>${esc(actWhen(x.at,x.atT))}${x.at<-1?' · '+esc(fd(x.at)):''}</dd>`:''}<dt>For</dt><dd>${x.to===u?'Me':esc(actName(x.to,x.ton))}</dd><dt>Given by</dt><dd>${x.by===u?'Me':esc(actName(x.by,x.byn))}</dd>
    ${x.link?`<dt>About</dt><dd><button type="button" class="kc-lk" data-a="actlink" data-v="${esc(x.id)}">${ic(LKI[x.link.k]||'link')}<span>${esc(x.link.n)}</span></button></dd>`:''}</dl>
   ${x.done&&x.fb?`<div class="note ok">${ic('check')}<span>${esc(x.fb)}</span></div>`:''}
-  ${!x.ed&&!x.done?`<p class="mu f12">Only ${esc(actName(x.by,x.byn))}, who made this card, can change it. You can ${ck.length?'tick the list and ':''}mark it done.</p>`:''}
+  ${!party?`<p class="mu f12">You see this card because you see every project. Only ${esc(actName(x.by,x.byn))}${x.to!==x.by?' and '+esc(actName(x.to,x.ton)):''} work on it.</p>`:!x.ed&&!x.done?`<p class="mu f12">Only ${esc(actName(x.by,x.byn))}, who made this card, can change it. You can ${ck.length?'tick the list and ':''}mark it done.</p>`:''}
   ${url&&!dev.phone?`<p class="mu f12 klink">${ic('link')}<a href="${esc(url)}" target="_blank" rel="noopener" class="mono">${esc(url)}</a></p>`:''}`,
- foot:(x.ed&&!x.done?Bt('Edit','actedit',x.id,'ghost','edit'):'')+cancelB()+(x.done?Bt('Open again','actreopen',x.id,'','refresh'):Bt('Done','actdone',x.id,'gold','check'))}};
+ foot:(x.ed&&!x.done?Bt('Edit','actedit',x.id,'ghost','edit'):'')+Bt('Close','close',null,'ghost')+(!party?'':x.done?Bt('Open again','actreopen',x.id,'','refresh'):Bt('Done','actdone',x.id,'gold','check'))}};
 /* Done, with a note; or Done & reschedule: the same card again on the new day (the back office's "Done & Schedule Next") */
 SHEETS.actd=(dev,s)=>{const x=actOf(s.id);if(!x)return {title:'Done',body:`<div class="card">${empty('That card is not there any more.')}</div>`,foot:cancelB()};
  return {title:'Mark done',sub:x.t||actTy(x),

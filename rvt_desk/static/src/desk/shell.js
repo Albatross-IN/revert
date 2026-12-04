@@ -396,6 +396,8 @@ Object.assign(A,{
  actdel(v,el,dev){if(!dev.f.ar_del){dev.f.ar_del=true;return}OP.actDel(v);dev.sheet=null;toast('Deleted.')},
  actpin(v,el,dev){const x=actOf(v);if(x)OP.actPin(v,!x.pin)},
  actpal(v,el,dev){dev.f.kpal=dev.f.kpal===v?'':v},
+ /* one person's whole log (cards for them and by them); empty: back to one's own */
+ actp(v,el,dev){dev.f.kp=v||'';dev.f.ksq='';dev.f.kall=false;if(v&&dev.f.kf!=='done')dev.f.kf='log';if(!v&&dev.f.kf==='log')dev.f.kf='all'},
  actcol(v,el,dev){const i=v.lastIndexOf('|');OP.actCol(v.slice(0,i),v.slice(i+1));dev.f.kpal=''},
  actck(v,el,dev){const i=v.lastIndexOf('|'),id=v.slice(0,i),k=+v.slice(i+1),x=actOf(id);if(x&&x.ck[k])OP.actCheck(id,k,!x.ck[k].on)},
  actall(v,el,dev){if(dev.phone)dev.stack.push({s:'acts'});else dev.f.kall=!dev.f.kall},

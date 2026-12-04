@@ -357,18 +357,40 @@ const actTy=x=>ATY[x.ty]?ATY[x.ty][0]:(x.tyn||'Activity');
 const actIc=x=>ATY[x.ty]?ATY[x.ty][1]:'clock';
 const actMine=x=>x.to===UI.user||x.by===UI.user;
 const actNo=x=>{const n=parseInt(String(x.id).slice(2),10);return isNaN(n)?1e12:n};
-/* the board: pinned first, then by date (late ones first), then the newest; done ones newest first */
-function actsOf(f){const u=UI.user,all=(DB.acts||[]).filter(actMine);
- if(f==='done')return all.filter(x=>x.done).sort((a,b)=>((b.doneOn==null?-1e9:b.doneOn)-(a.doneOn==null?-1e9:a.doneOn))||(actNo(b)-actNo(a)));
- return all.filter(x=>!x.done&&(f==='me'?x.to===u:f==='gave'?x.to!==u&&x.by===u:true)).sort((a,b)=>((b.pin?1:0)-(a.pin?1:0))||(a.due-b.due)||(actNo(b)-actNo(a)))}
+/* the names on a card, as a person reads them (staff first, else the name the server sent) */
+const actName=(id,n)=>{const o=stf(id);return o.id?o.full||o.n:(n||'Office')};
+/* what the search looks in: the words, the list, what it is about, the kind, the two people */
+const actHay=x=>[x.t,x.tx,(x.ck||[]).map(c=>c.t).join(' '),x.link&&x.link.n,actTy(x),actName(x.to,x.ton),actName(x.by,x.byn)].join(' ').toLowerCase();
+const actDay=x=>x.done?x.doneOn:x.due;
+/* the time now, as the cards show it (3:05 pm), for a card made or done on this screen until the server answers */
+const clockNow=()=>{const d=new Date(),h=d.getHours();return ((h%12)||12)+':'+String(d.getMinutes()).padStart(2,'0')+' '+(h<12?'am':'pm')};
+/* "today, 3:05 pm" / "2 Dec, 11:20 am" */
+const actWhen=(o,t)=>o==null?'':dueW(o)+(t?', '+t:'');
+/* the board as chosen: whose (one's own, or one person's whole log), the words searched, the dates. Those who see
+   every project get everyone's cards from the server: a search or a person opens them; the board stays one's own */
+function actView(dev){const u=UI.user,F=dev.f,p=F.kp&&stf(F.kp).id?F.kp:'',q=String(F.ksq||'').trim().toLowerCase(),kd=F.kd||'';
+ let xs=DB.acts||[];xs=p?xs.filter(x=>x.to===p||x.by===p):q?xs:xs.filter(actMine);
+ if(q)xs=xs.filter(x=>actHay(x).includes(q));
+ if(kd==='late')xs=xs.filter(x=>!x.done&&x.due<0);
+ else if(kd==='today')xs=xs.filter(x=>actDay(x)===0);
+ else if(kd==='week')xs=xs.filter(x=>x.done?x.doneOn!=null&&x.doneOn>=-7&&x.doneOn<=0:x.due>=0&&x.due<=7);
+ else if(kd==='custom'){const a=F.kd_fr_c?parseDMY(F.kd_fr_t):null,b=F.kd_to_c?parseDMY(F.kd_to_t):null;xs=xs.filter(x=>{const v=actDay(x);return v!=null&&(a==null||v>=a)&&(b==null||v<=b)})}
+ return {xs,s:p||u,p,q,kd}}
+/* one tab of it: open (pinned first, then by date, late first), for / given by the person, done (newest first), or
+   the whole log (open, then done) */
+function actsOf(f,V){const s=V.s,all=V.xs,byOpen=(a,b)=>((b.pin?1:0)-(a.pin?1:0))||(a.due-b.due)||(actNo(b)-actNo(a)),
+  byDone=(a,b)=>((b.doneOn==null?-1e9:b.doneOn)-(a.doneOn==null?-1e9:a.doneOn))||(actNo(b)-actNo(a));
+ if(f==='done')return all.filter(x=>x.done).sort(byDone);
+ if(f==='log')return [...all.filter(x=>!x.done).sort(byOpen),...all.filter(x=>x.done).sort(byDone)];
+ return all.filter(x=>!x.done&&(f==='me'?x.to===s:f==='gave'?x.to!==s&&x.by===s:true)).sort(byOpen)}
 Object.assign(OP,{
- actSave(o){let x=o.id?actOf(o.id):null;if(!x){x={id:'acn'+Date.now().toString(36),by:UI.user,at:0,done:false,doneOn:null,fb:'',pin:!!o.pin,ed:true};(DB.acts=DB.acts||[]).push(x)}
+ actSave(o){let x=o.id?actOf(o.id):null;if(!x){x={id:'acn'+Date.now().toString(36),by:UI.user,at:0,atT:clockNow(),done:false,doneOn:null,doneT:'',fb:'',pin:!!o.pin,ed:true};(DB.acts=DB.acts||[]).push(x)}
   Object.assign(x,{t:o.t||'',tx:o.tx||'',ck:(o.ck||[]).filter(c=>String(c.t||'').trim()).map(c=>({t:String(c.t).trim(),on:!!c.on})),due:+o.due||0,to:o.to||UI.user,ty:o.ty||'todo',col:o.col||'',link:o.link||null});return x},
  actDone(id,fb,nx){const x=actOf(id);if(!x)return x;
   /* Done & reschedule: the same card again on the new day, given by the same person */
-  if(nx!=null)(DB.acts=DB.acts||[]).push(Object.assign({},x,{id:'acn'+Date.now().toString(36),due:+nx,at:0,ck:(x.ck||[]).map(c=>({...c})),done:false,doneOn:null,fb:''}));
-  Object.assign(x,{done:true,doneOn:0,fb:fb||''});return x},
- actReopen(id){const x=actOf(id);if(x)Object.assign(x,{done:false,doneOn:null});return x},
+  if(nx!=null)(DB.acts=DB.acts||[]).push(Object.assign({},x,{id:'acn'+Date.now().toString(36),due:+nx,at:0,atT:clockNow(),ck:(x.ck||[]).map(c=>({...c})),done:false,doneOn:null,doneT:'',fb:''}));
+  Object.assign(x,{done:true,doneOn:0,doneT:clockNow(),fb:fb||''});return x},
+ actReopen(id){const x=actOf(id);if(x)Object.assign(x,{done:false,doneOn:null,doneT:''});return x},
  actDel(id){DB.acts=(DB.acts||[]).filter(x=>x.id!==id)},
  actPin(id,on){const x=actOf(id);if(x)x.pin=!!on;return x},
  actCol(id,col){const x=actOf(id);if(x)x.col=col||'';return x},
@@ -694,29 +716,42 @@ function ptChat(x,dev,L){L=L||'en';const T=k=>tr(k,L),f=dev.f,mine=dev.id==='age
 /* ---------- Home › Action required: the Keep-style cards ---------- */
 const fta=(dev,k,ph,rows)=>`<textarea class="inp ta" id="${dev.id}_${k}" data-m="${k}" rows="${rows||3}" placeholder="${esc(ph||'')}">${esc(dev.f[k]==null?'':dev.f[k])}</textarea>`;
 const LKI={project:'folder',task:'folder',drawing:'dwg',agency:'users',client:'user',contact:'user',other:'link'};
-function actWho(x){const u=UI.user;if(x.to===u&&x.by===u)return '';const mine=x.to===u,o=stf(mine?x.by:x.to),n=o.id?o.n:((mine?x.byn:x.ton)||'Office');
+function actWho(x){const u=UI.user;if(x.to===u&&x.by===u)return '';
+ if(x.to!==u&&x.by!==u){const a=actName(x.by,x.byn),b=actName(x.to,x.ton),f1=n=>String(n).split(' ')[0];
+  return `<span class="kc-who" title="Given by ${esc(a)} to ${esc(b)}">${av(b,'sm')}<span>${x.to===x.by?esc(f1(b))+"'s own":esc(f1(a))+' → '+esc(f1(b))}</span></span>`}const mine=x.to===u,o=stf(mine?x.by:x.to),n=o.id?o.n:((mine?x.byn:x.ton)||'Office');
  return `<span class="kc-who" title="${mine?'Given by ':'Given to '}${esc(o.full||n)}">${av(n,'sm')}<span>${mine?'from':'to'} ${esc(String(n).split(' ')[0])}</span></span>`}
 /* one card, a row as in To do: what, when, about what, for whom; Edit for the one who made it, Done for both */
-function actCard(x,dev){const late=!x.done&&x.due<0,ck=x.ck||[],on=ck.filter(c=>c.on).length,who=actWho(x);
- const when=x.done?`<span class="c-ok">done${x.doneOn!=null?' '+esc(dueW(x.doneOn)):''}</span>`:`<span class="${dueCls(x.due)}">${late?'late · ':''}${esc(dueW(x.due))}</span>`;
+function actCard(x,dev){const late=!x.done&&x.due<0,ck=x.ck||[],on=ck.filter(c=>c.on).length,who=actWho(x),party=x.to===UI.user||x.by===UI.user;
+ const when=x.done?`<span class="c-ok">done${x.doneOn!=null?' '+esc(actWhen(x.doneOn,x.doneT)):''}</span>`:`<span class="${dueCls(x.due)}">${late?'late · ':''}${esc(dueW(x.due))}</span>`;
  const meta=(x.link?`<button type="button" class="kc-lk" data-a="actlink" data-v="${esc(x.id)}" title="${esc(x.link.url||x.link.n)}">${ic(LKI[x.link.k]||'link')}<span>${esc(x.link.n)}</span></button>`:'')
-  +(ck.length?`<span class="kc-ckn ${on===ck.length?'c-ok':''}" title="Checklist">${ic('list')}${on}/${ck.length}</span>`:'')+who;
+  +(ck.length?`<span class="kc-ckn ${on===ck.length?'c-ok':''}" title="Checklist">${ic('list')}${on}/${ck.length}</span>`:'')+who
+  +(x.at!=null?`<span class="kc-at" title="Made ${esc(fd(x.at))}${x.atT?' at '+esc(x.atT):''}">${ic('clock')}made ${esc(actWhen(x.at,x.atT))}</span>`:'');
  return `<article class="todo kc ${x.col?'k-'+x.col:''} ${x.done?'done':''} ${x.pin&&!x.done?'pinned':''}" data-a="actopen" data-v="${esc(x.id)}" tabindex="0" aria-label="${esc(x.t||x.tx||actTy(x))}">
   <span class="mi kmi">${ic(actIc(x))}</span>
   <div class="m"><div class="lbl">${esc(actTy(x))} · ${when}</div>${x.t?`<h4>${esc(x.t)}</h4>`:''}${x.tx?`<p class="kc-tx">${esc(x.tx)}</p>`:''}
    ${x.done&&x.fb?`<p class="kc-fb">${ic('check')}<span>${esc(x.fb)}</span></p>`:''}${meta?`<div class="kc-f">${meta}</div>`:''}</div>
-  <div class="r">${x.done?'':`<button type="button" class="kc-pin" data-a="actpin" data-v="${esc(x.id)}" aria-pressed="${!!x.pin}" aria-label="${x.pin?'Unpin':'Pin to the top'}" title="${x.pin?'Unpin':'Pin to the top'}">${ic('tack')}</button>`}${x.ed&&!x.done?`<button type="button" class="ib sm kc-ed" data-a="actedit" data-v="${esc(x.id)}" aria-label="Edit" title="Edit">${ic('edit')}</button>`:''}${x.done?Bt('Open again','actreopen',x.id,'sm ghost','refresh'):Bt('Done','actdone',x.id,'sm gold','check')}</div>
+  <div class="r">${x.done?'':`<button type="button" class="kc-pin" data-a="actpin" data-v="${esc(x.id)}" aria-pressed="${!!x.pin}" aria-label="${x.pin?'Unpin':'Pin to the top'}" title="${x.pin?'Unpin':'Pin to the top'}">${ic('tack')}</button>`}${x.ed&&!x.done?`<button type="button" class="ib sm kc-ed" data-a="actedit" data-v="${esc(x.id)}" aria-label="Edit" title="Edit">${ic('edit')}</button>`:''}${!party?'':x.done?Bt('Open again','actreopen',x.id,'sm ghost','refresh'):Bt('Done','actdone',x.id,'sm gold','check')}</div>
  </article>`}
 /* the block on Home: the quick note line, the filters, the cards. cap: how many before "Show all"; full: its own screen (phone) */
-function actBlock(dev,cap,full){const u=UI.user,all=(DB.acts||[]).filter(actMine),open=all.filter(x=>!x.done),f=['all','me','gave','done'].includes(dev.f.kf)?dev.f.kf:'all',list=actsOf(f);
- const n={all:open.length,me:open.filter(x=>x.to===u).length,gave:open.filter(x=>x.to!==u&&x.by===u).length,done:all.filter(x=>x.done).length};
- const lim=cap&&!dev.f.kall?cap:1e9,sh=list.slice(0,lim),sp=sh.filter(x=>x.pin&&!x.done),so=sh.filter(x=>!(x.pin&&!x.done)),grid=xs=>`<div class="kgrid">${xs.map(x=>actCard(x,dev)).join('')}</div>`;
- const due=open.filter(x=>x.to===u&&x.due<=0).length;
+function actBlock(dev,cap,full){const u=UI.user,F=dev.f,V=actView(dev),xs=V.xs,open=xs.filter(x=>!x.done),s=V.s,P=V.p?stf(V.p):null,pn=P?String(P.n).split(' ')[0]:'';
+ const f=['all','me','gave','done','log'].includes(F.kf)?F.kf:'all',list=actsOf(f,V);
+ const n={all:open.length,me:open.filter(x=>x.to===s).length,gave:open.filter(x=>x.to!==s&&x.by===s).length,done:xs.filter(x=>x.done).length,log:xs.length};
+ const lim=cap&&!F.kall?cap:1e9,sh=list.slice(0,lim),sp=f==='log'?[]:sh.filter(x=>x.pin&&!x.done),so=sh.filter(x=>!sp.includes(x)),grid=xs=>`<div class="kgrid">${xs.map(x=>actCard(x,dev)).join('')}</div>`;
+ const due=(DB.acts||[]).filter(x=>!x.done&&x.to===u&&x.due<=0).length;
+ /* the search: a person's name offers that person (their whole log); any other word searches the cards */
+ const q=String(F.ksq||''),qq=q.trim().toLowerCase(),people=qq&&!P?DB.staff.filter(x=>String(x.full||x.n).toLowerCase().includes(qq)).slice(0,6):[];
+ const dOpen=!!(F.kdo||F.kd),dates=[['','Any date'],...(f==='done'?[]:[['late','Late']]),['today','Today'],['week',f==='done'?'Last 7 days':f==='log'?'7 days':'Next 7 days'],['custom','Custom']];
+ const tabs=[['all','Open'],['me',P?'For '+pn:'For me'],['gave',P?pn+' gave':'I gave'],['done','Done'],['log','Log']];
+ const filtered=!!(P||qq||F.kd);
  return `<section class="kblk">${full?'':`<div class="sech"><h3>Action required</h3>${due?pill(due+' due','bad'):''}<span class="kgap"></span>${Bt('New','actnew','','sm','plus')}</div>`}
-  <div class="kq"><input class="inp" id="${dev.id}_kq" data-m="kq" value="${esc(dev.f.kq||'')}" placeholder="Take a note…" autocomplete="off" enterkeyhint="done"><button type="button" class="ib sm" data-a="actnew" data-v="list" aria-label="New list" title="New list">${ic('list')}</button><button type="button" class="btn sm gold" data-a="actquick" title="Adds it for today, for you">${ic('plus')}<span>Add</span></button></div>
-  <div class="chips scroll kf">${[['all','All'],['me','For me'],['gave','I gave'],['done','Done']].map(c=>`<button type="button" class="chip" data-a="set" data-v="kf=${c[0]}" aria-pressed="${f===c[0]}">${c[1]}<b>${n[c[0]]}</b></button>`).join('')}</div>
-  ${list.length?(sp.length&&so.length?`<div class="lbl kl">${ic('tack')}Pinned</div>${grid(sp)}<div class="lbl kl">Others</div>${grid(so)}`:grid(sh)):`<div class="card kempty">${empty(f==='done'?'Nothing done in the last 30 days.':f==='gave'?'You have not given anyone a card yet.':f==='me'?'Nothing for you. Write a note above to add one.':'Nothing here yet. Write a note above: Enter adds it for today.','edit')}</div>`}
-  ${list.length>lim?`<button type="button" class="btn ghost blk sm kall" data-a="actall">${ic('down')}<span>Show all ${list.length}</span></button>`:cap&&dev.f.kall&&list.length>cap?`<button type="button" class="btn ghost blk sm kall" data-a="actall">${ic('chev')}<span>Show fewer</span></button>`:''}</section>`}
+  <div class="kq"><input class="inp" id="${dev.id}_kq" data-m="kq" value="${esc(F.kq||'')}" placeholder="Take a note…" autocomplete="off" enterkeyhint="done"><button type="button" class="ib sm" data-a="actnew" data-v="list" aria-label="New list" title="New list">${ic('list')}</button><button type="button" class="btn sm gold" data-a="actquick" title="Adds it for today, for you">${ic('plus')}<span>Add</span></button></div>
+  <div class="ksr"><div class="ksq">${ic('search')}${P?`<button type="button" class="kpt" data-a="actp" data-v="" title="Back to my own cards">${av(P.n,'sm')}<span>${esc(P.full||P.n)}</span>${ic('x')}</button>`:''}<input class="inp" id="${dev.id}_ksq" data-m="ksq" data-ri="1" value="${esc(q)}" placeholder="${P?'Search '+esc(pn)+"'s cards":'Search a person or a word'}" autocomplete="off" enterkeyhint="search" aria-label="Search the cards">${q?`<button type="button" class="ib sm" data-a="set" data-v="ksq=" aria-label="Clear the search" title="Clear">${ic('x')}</button>`:''}</div>
+   <button type="button" class="ib sm kdb" data-a="tog" data-v="kdo" aria-pressed="${dOpen}" aria-label="Filter by date" title="Filter by date">${ic('cal')}${F.kd?'<i class="kdd"></i>':''}</button></div>
+  ${people.length?`<div class="chips scroll kpp"><span class="lbl">Person</span>${people.map(x=>`<button type="button" class="chip" data-a="actp" data-v="${esc(x.id)}" title="Every card for or by ${esc(x.full||x.n)}">${av(x.n,'sm')}${esc(x.full||x.n)}</button>`).join('')}</div>`:''}
+  ${dOpen?`<div class="kdf"><div class="chips scroll">${dates.map(d=>`<button type="button" class="chip" data-a="set" data-v="kd=${d[0]}" aria-pressed="${(F.kd||'')===d[0]}">${d[1]}</button>`).join('')}</div>${F.kd==='custom'?`<div class="kdr"><span class="mu">From</span>${dueChips(dev,'kd_fr',[],'')}<span class="mu">to</span>${dueChips(dev,'kd_to',[],'')}</div>`:''}</div>`:''}
+  <div class="chips scroll kf">${tabs.map(c=>`<button type="button" class="chip" data-a="set" data-v="kf=${c[0]}" aria-pressed="${f===c[0]}">${esc(c[1])}<b>${n[c[0]]}</b></button>`).join('')}</div>
+  ${list.length?(sp.length&&so.length?`<div class="lbl kl">${ic('tack')}Pinned</div>${grid(sp)}<div class="lbl kl">Others</div>${grid(so)}`:grid(sh)):`<div class="card kempty">${empty(filtered?'Nothing matches. Clear the search or the date.':f==='done'?'Nothing done in the last year.':f==='gave'?'You have not given anyone a card yet.':f==='me'?'Nothing for you. Write a note above to add one.':'Nothing here yet. Write a note above: Enter adds it for today.','edit')}</div>`}
+  ${list.length>lim?`<button type="button" class="btn ghost blk sm kall" data-a="actall">${ic('down')}<span>Show all ${list.length}</span></button>`:cap&&F.kall&&list.length>cap?`<button type="button" class="btn ghost blk sm kall" data-a="actall">${ic('chev')}<span>Show fewer</span></button>`:''}</section>`}
 
 /* ---- sheets.js ---- */
 /* Dialogs (desk) / bottom sheets (phone), and the onboarding wizard. */
@@ -812,7 +847,7 @@ SHEETS.cal=(dev,s)=>{const typed=dev.f.cal_t||'',to=parseDMY(typed);if(to!=null&
  let cells='<i></i>'.repeat(first.getUTCDay());
  for(let d=1;d<=n;d++){const o=Math.round((Date.UTC(y,m,d)-BASE)/864e5),mk=marks[o]||0;
   cells+=`<button type="button" class="cd${o===0?' now':''}${o<0?' past':''}${to===o?' typed':''}" data-a="calset" data-v="${o}" aria-pressed="${sel===o}" aria-label="${d} ${MONF[m]} ${y}${mk&1?', a visit':''}${mk&2?', points due':''}"><b>${d}</b>${mk?`<span>${mk&1?'<i class="v"></i>':''}${mk&2?`<i class="d${o<0?' late':''}"></i>`:''}</span>`:''}</button>`}
- return {title:ui?'Visits by date':'By which date',sub:ui?'Choose a day: its visits, and the points that fall due on it':'Tap the day, or type it',
+ return {title:ui?'Visits by date':s.key==='kd_fr'?'From which date':s.key==='kd_to'?'Up to which date':'By which date',sub:ui?'Choose a day: its visits, and the points that fall due on it':'Tap the day, or type it',
   body:`<div class="calw"><div class="calh"><button type="button" class="ib" data-a="calmo" data-v="-1" aria-label="The month before">${ic('back')}</button><b>${MONF[m]} ${y}</b><button type="button" class="ib" data-a="calmo" data-v="1" aria-label="The month after">${ic('chev')}</button></div>
    <div class="calg wd">${DOW.map(w=>`<span>${w}</span>`).join('')}</div><div class="calg">${cells}</div>
    ${ui?`<div class="legend"><span><i class="sw gold"></i>a visit</span><span><i class="sw due"></i>points due</span><span><i class="sw late"></i>past their date</span></div>`:''}
@@ -998,19 +1033,18 @@ SHEETS.act=(dev,s)=>{const f=dev.f,x=s.id?actOf(s.id):null,u=UI.user,n=+f.ar_ckn
  foot:(x?`<button type="button" class="btn ghost bad" data-a="actdel" data-v="${esc(x.id)}">${ic('x')}<span>${f.ar_del?'Delete for good?':'Delete'}</span></button>`:'')+cancelB()
   +Bt(x?'Save':'Add','actsave',x?x.id:'','gold','check')}};
 /* a card as it reads: the checklist ticks here; Edit only for the one who made it; Done for both */
-const actName=(id,n)=>{const o=stf(id);return o.id?o.full||o.n:(n||'Office')};
-SHEETS.actv=(dev,s)=>{const x=actOf(s.id),u=UI.user;if(!x)return {title:'Action required',body:`<div class="card">${empty('That card is not there any more.')}</div>`,foot:cancelB()};
+SHEETS.actv=(dev,s)=>{const x=actOf(s.id),u=UI.user,party=x&&(x.to===u||x.by===u);if(!x)return {title:'Action required',body:`<div class="card">${empty('That card is not there any more.')}</div>`,foot:cancelB()};
  const ck=x.ck||[],late=!x.done&&x.due<0,url=x.link&&x.link.url;
  const when=x.done?`<span class="c-ok">${ic('check')} done${x.doneOn!=null?' '+esc(dueW(x.doneOn)):''}</span>`:`<span class="${dueCls(x.due)}"><b>${late?'late · ':''}${esc(dueW(x.due))}</b> · ${esc(fd(x.due))}</span>`;
- return {title:actTy(x)+(x.done?' · done':''),sub:x.by===u?(x.to===u?'Yours':'You gave it'):'Given by '+actName(x.by,x.byn),
+ return {title:actTy(x)+(x.done?' · done':''),sub:x.by===u?(x.to===u?'Yours':'You gave it'):party?'Given by '+actName(x.by,x.byn):(x.to===x.by?actName(x.to,x.ton)+"'s own":actName(x.by,x.byn)+' → '+actName(x.to,x.ton)),
  body:`<div class="kfm kview ${x.col?'k-'+x.col:''}">${x.t?`<h3>${esc(x.t)}</h3>`:''}${x.tx?`<p class="kc-tx">${esc(x.tx)}</p>`:''}
-   ${ck.length?`<ul class="kc-ck">${ck.map((c,i)=>`<li><button type="button" class="kc-cb" data-a="actck" data-v="${esc(x.id)}|${i}" aria-pressed="${!!c.on}" aria-label="${c.on?'Untick':'Tick'}: ${esc(c.t)}"><i class="box">${ic('check')}</i></button><span class="${c.on?'on':''}">${esc(c.t)}</span></li>`).join('')}</ul>`:''}</div>
-  <dl class="kfacts"><dt>When</dt><dd>${when}</dd><dt>For</dt><dd>${x.to===u?'Me':esc(actName(x.to,x.ton))}</dd><dt>Given by</dt><dd>${x.by===u?'Me':esc(actName(x.by,x.byn))}</dd>
+   ${ck.length?`<ul class="kc-ck">${ck.map((c,i)=>`<li>${party?`<button type="button" class="kc-cb" data-a="actck" data-v="${esc(x.id)}|${i}" aria-pressed="${!!c.on}" aria-label="${c.on?'Untick':'Tick'}: ${esc(c.t)}"><i class="box">${ic('check')}</i></button>`:`<span class="kc-cb" aria-pressed="${!!c.on}"><i class="box">${ic('check')}</i></span>`}<span class="${c.on?'on':''}">${esc(c.t)}</span></li>`).join('')}</ul>`:''}</div>
+  <dl class="kfacts"><dt>${x.done?'Was due':'When'}</dt><dd>${x.done?esc(dueW(x.due))+' · '+esc(fd(x.due)):when}</dd>${x.done&&x.doneOn!=null?`<dt>Done</dt><dd class="c-ok">${ic('check')} ${esc(actWhen(x.doneOn,x.doneT))}${x.doneOn<-1?' · '+esc(fd(x.doneOn)):''}</dd>`:''}${x.at!=null?`<dt>Made</dt><dd>${esc(actWhen(x.at,x.atT))}${x.at<-1?' · '+esc(fd(x.at)):''}</dd>`:''}<dt>For</dt><dd>${x.to===u?'Me':esc(actName(x.to,x.ton))}</dd><dt>Given by</dt><dd>${x.by===u?'Me':esc(actName(x.by,x.byn))}</dd>
    ${x.link?`<dt>About</dt><dd><button type="button" class="kc-lk" data-a="actlink" data-v="${esc(x.id)}">${ic(LKI[x.link.k]||'link')}<span>${esc(x.link.n)}</span></button></dd>`:''}</dl>
   ${x.done&&x.fb?`<div class="note ok">${ic('check')}<span>${esc(x.fb)}</span></div>`:''}
-  ${!x.ed&&!x.done?`<p class="mu f12">Only ${esc(actName(x.by,x.byn))}, who made this card, can change it. You can ${ck.length?'tick the list and ':''}mark it done.</p>`:''}
+  ${!party?`<p class="mu f12">You see this card because you see every project. Only ${esc(actName(x.by,x.byn))}${x.to!==x.by?' and '+esc(actName(x.to,x.ton)):''} work on it.</p>`:!x.ed&&!x.done?`<p class="mu f12">Only ${esc(actName(x.by,x.byn))}, who made this card, can change it. You can ${ck.length?'tick the list and ':''}mark it done.</p>`:''}
   ${url&&!dev.phone?`<p class="mu f12 klink">${ic('link')}<a href="${esc(url)}" target="_blank" rel="noopener" class="mono">${esc(url)}</a></p>`:''}`,
- foot:(x.ed&&!x.done?Bt('Edit','actedit',x.id,'ghost','edit'):'')+cancelB()+(x.done?Bt('Open again','actreopen',x.id,'','refresh'):Bt('Done','actdone',x.id,'gold','check'))}};
+ foot:(x.ed&&!x.done?Bt('Edit','actedit',x.id,'ghost','edit'):'')+Bt('Close','close',null,'ghost')+(!party?'':x.done?Bt('Open again','actreopen',x.id,'','refresh'):Bt('Done','actdone',x.id,'gold','check'))}};
 /* Done, with a note; or Done & reschedule: the same card again on the new day (the back office's "Done & Schedule Next") */
 SHEETS.actd=(dev,s)=>{const x=actOf(s.id);if(!x)return {title:'Done',body:`<div class="card">${empty('That card is not there any more.')}</div>`,foot:cancelB()};
  return {title:'Mark done',sub:x.t||actTy(x),
@@ -1735,6 +1769,8 @@ Object.assign(A,{
  actdel(v,el,dev){if(!dev.f.ar_del){dev.f.ar_del=true;return}OP.actDel(v);dev.sheet=null;toast('Deleted.')},
  actpin(v,el,dev){const x=actOf(v);if(x)OP.actPin(v,!x.pin)},
  actpal(v,el,dev){dev.f.kpal=dev.f.kpal===v?'':v},
+ /* one person's whole log (cards for them and by them); empty: back to one's own */
+ actp(v,el,dev){dev.f.kp=v||'';dev.f.ksq='';dev.f.kall=false;if(v&&dev.f.kf!=='done')dev.f.kf='log';if(!v&&dev.f.kf==='log')dev.f.kf='all'},
  actcol(v,el,dev){const i=v.lastIndexOf('|');OP.actCol(v.slice(0,i),v.slice(i+1));dev.f.kpal=''},
  actck(v,el,dev){const i=v.lastIndexOf('|'),id=v.slice(0,i),k=+v.slice(i+1),x=actOf(id);if(x&&x.ck[k])OP.actCheck(id,k,!x.ck[k].on)},
  actall(v,el,dev){if(dev.phone)dev.stack.push({s:'acts'});else dev.f.kall=!dev.f.kall},

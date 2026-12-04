@@ -344,18 +344,40 @@ const actTy=x=>ATY[x.ty]?ATY[x.ty][0]:(x.tyn||'Activity');
 const actIc=x=>ATY[x.ty]?ATY[x.ty][1]:'clock';
 const actMine=x=>x.to===UI.user||x.by===UI.user;
 const actNo=x=>{const n=parseInt(String(x.id).slice(2),10);return isNaN(n)?1e12:n};
-/* the board: pinned first, then by date (late ones first), then the newest; done ones newest first */
-function actsOf(f){const u=UI.user,all=(DB.acts||[]).filter(actMine);
- if(f==='done')return all.filter(x=>x.done).sort((a,b)=>((b.doneOn==null?-1e9:b.doneOn)-(a.doneOn==null?-1e9:a.doneOn))||(actNo(b)-actNo(a)));
- return all.filter(x=>!x.done&&(f==='me'?x.to===u:f==='gave'?x.to!==u&&x.by===u:true)).sort((a,b)=>((b.pin?1:0)-(a.pin?1:0))||(a.due-b.due)||(actNo(b)-actNo(a)))}
+/* the names on a card, as a person reads them (staff first, else the name the server sent) */
+const actName=(id,n)=>{const o=stf(id);return o.id?o.full||o.n:(n||'Office')};
+/* what the search looks in: the words, the list, what it is about, the kind, the two people */
+const actHay=x=>[x.t,x.tx,(x.ck||[]).map(c=>c.t).join(' '),x.link&&x.link.n,actTy(x),actName(x.to,x.ton),actName(x.by,x.byn)].join(' ').toLowerCase();
+const actDay=x=>x.done?x.doneOn:x.due;
+/* the time now, as the cards show it (3:05 pm), for a card made or done on this screen until the server answers */
+const clockNow=()=>{const d=new Date(),h=d.getHours();return ((h%12)||12)+':'+String(d.getMinutes()).padStart(2,'0')+' '+(h<12?'am':'pm')};
+/* "today, 3:05 pm" / "2 Dec, 11:20 am" */
+const actWhen=(o,t)=>o==null?'':dueW(o)+(t?', '+t:'');
+/* the board as chosen: whose (one's own, or one person's whole log), the words searched, the dates. Those who see
+   every project get everyone's cards from the server: a search or a person opens them; the board stays one's own */
+function actView(dev){const u=UI.user,F=dev.f,p=F.kp&&stf(F.kp).id?F.kp:'',q=String(F.ksq||'').trim().toLowerCase(),kd=F.kd||'';
+ let xs=DB.acts||[];xs=p?xs.filter(x=>x.to===p||x.by===p):q?xs:xs.filter(actMine);
+ if(q)xs=xs.filter(x=>actHay(x).includes(q));
+ if(kd==='late')xs=xs.filter(x=>!x.done&&x.due<0);
+ else if(kd==='today')xs=xs.filter(x=>actDay(x)===0);
+ else if(kd==='week')xs=xs.filter(x=>x.done?x.doneOn!=null&&x.doneOn>=-7&&x.doneOn<=0:x.due>=0&&x.due<=7);
+ else if(kd==='custom'){const a=F.kd_fr_c?parseDMY(F.kd_fr_t):null,b=F.kd_to_c?parseDMY(F.kd_to_t):null;xs=xs.filter(x=>{const v=actDay(x);return v!=null&&(a==null||v>=a)&&(b==null||v<=b)})}
+ return {xs,s:p||u,p,q,kd}}
+/* one tab of it: open (pinned first, then by date, late first), for / given by the person, done (newest first), or
+   the whole log (open, then done) */
+function actsOf(f,V){const s=V.s,all=V.xs,byOpen=(a,b)=>((b.pin?1:0)-(a.pin?1:0))||(a.due-b.due)||(actNo(b)-actNo(a)),
+  byDone=(a,b)=>((b.doneOn==null?-1e9:b.doneOn)-(a.doneOn==null?-1e9:a.doneOn))||(actNo(b)-actNo(a));
+ if(f==='done')return all.filter(x=>x.done).sort(byDone);
+ if(f==='log')return [...all.filter(x=>!x.done).sort(byOpen),...all.filter(x=>x.done).sort(byDone)];
+ return all.filter(x=>!x.done&&(f==='me'?x.to===s:f==='gave'?x.to!==s&&x.by===s:true)).sort(byOpen)}
 Object.assign(OP,{
- actSave(o){let x=o.id?actOf(o.id):null;if(!x){x={id:'acn'+Date.now().toString(36),by:UI.user,at:0,done:false,doneOn:null,fb:'',pin:!!o.pin,ed:true};(DB.acts=DB.acts||[]).push(x)}
+ actSave(o){let x=o.id?actOf(o.id):null;if(!x){x={id:'acn'+Date.now().toString(36),by:UI.user,at:0,atT:clockNow(),done:false,doneOn:null,doneT:'',fb:'',pin:!!o.pin,ed:true};(DB.acts=DB.acts||[]).push(x)}
   Object.assign(x,{t:o.t||'',tx:o.tx||'',ck:(o.ck||[]).filter(c=>String(c.t||'').trim()).map(c=>({t:String(c.t).trim(),on:!!c.on})),due:+o.due||0,to:o.to||UI.user,ty:o.ty||'todo',col:o.col||'',link:o.link||null});return x},
  actDone(id,fb,nx){const x=actOf(id);if(!x)return x;
   /* Done & reschedule: the same card again on the new day, given by the same person */
-  if(nx!=null)(DB.acts=DB.acts||[]).push(Object.assign({},x,{id:'acn'+Date.now().toString(36),due:+nx,at:0,ck:(x.ck||[]).map(c=>({...c})),done:false,doneOn:null,fb:''}));
-  Object.assign(x,{done:true,doneOn:0,fb:fb||''});return x},
- actReopen(id){const x=actOf(id);if(x)Object.assign(x,{done:false,doneOn:null});return x},
+  if(nx!=null)(DB.acts=DB.acts||[]).push(Object.assign({},x,{id:'acn'+Date.now().toString(36),due:+nx,at:0,atT:clockNow(),ck:(x.ck||[]).map(c=>({...c})),done:false,doneOn:null,doneT:'',fb:''}));
+  Object.assign(x,{done:true,doneOn:0,doneT:clockNow(),fb:fb||''});return x},
+ actReopen(id){const x=actOf(id);if(x)Object.assign(x,{done:false,doneOn:null,doneT:''});return x},
  actDel(id){DB.acts=(DB.acts||[]).filter(x=>x.id!==id)},
  actPin(id,on){const x=actOf(id);if(x)x.pin=!!on;return x},
  actCol(id,col){const x=actOf(id);if(x)x.col=col||'';return x},

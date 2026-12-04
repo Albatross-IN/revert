@@ -2,13 +2,15 @@
 
 Each card IS a standard activity (To-Do, Call, Meeting or E-mail): due date, the person it is for, done with an optional
 note, done ones kept and can be opened again, exactly as the back office does it, and it shows there too. A person sees
-the cards given to them and the cards they gave someone. A card may be about something (a site, a drawing, an agency,
+the cards given to them and the cards they gave someone; those who see every project (the access "See every
+project") also see everyone's, to follow one person's whole log. A card may be about something (a site, a drawing, an agency,
 a client): the activity is then attached to that record (in the back office at e.g. /odoo/contacts/12), its "done"
 note is written on the record, and the card opens it. The checklist of a card is kept in the activity's note as the
 editor's own checklist, so the back office shows and ticks the same lines. The person a card is given to gets a push
 on their phone at once, and another on the morning it is due (no e-mail: the push is the message).
 
-The MOM of the earlier way is kept in activities of its own type; those are not cards (the MOM screens show them)."""
+Only activities made here are cards (rvt_card): the MOM of the earlier way and every other activity of the back office
+(owner, 4 Dec 2026: "keep the MOM flow as it is, where it was") never show here and are never changed from here."""
 from datetime import timedelta, timezone
 
 from lxml import html as lxml_html
@@ -27,7 +29,7 @@ TYPES = {
     "meet": "mail.mail_activity_data_meeting", "mail": "mail.mail_activity_data_email",
     "doc": "mail.mail_activity_data_upload_document",
 }
-DONE_DAYS = 30  # done cards stay in "Done" this long
+DONE_DAYS = 365  # done cards stay in "Done" and the log this long
 # the push tells the person; the back office's own "assigned to you" e-mail would say it twice
 QUIET = {"mail_activity_quick_update": True}
 CHECKLIST = 'contains(concat(" ", normalize-space(@class), " "), " o_checklist ")'
@@ -88,28 +90,26 @@ class RvtDesk(models.AbstractModel):
         return out
 
     @api.model
-    def _mom_types(self):
-        Type = self.env["mail.activity.type"].sudo().with_context(active_test=False)
-        domain = [("name", "ilike", "MOM")]
-        if "is_mom" in Type._fields:
-            domain = ["|", ("is_mom", "=", True)] + domain
-        return Type.search(domain)
+    def _act_all(self):
+        """Sees everyone's cards: the access "See every project" (owner and principal), never a store reviewer."""
+        return not self._is_reviewer() and "allprojects" in self.env.user.rvt_access()
 
     @api.model
     def _act_domain(self):
-        """The cards a person sees: given to them, or given by them to someone."""
+        """The cards a person sees: given to them, or given by them (everyone's, for those who see every project).
+        Only cards made in Action required: no MOM, no other activity of the back office."""
         uid = self.env.uid
-        domain = ["|", ("user_id", "=", uid), "&", ("create_uid", "=", uid), ("user_id", "!=", False)]
-        mom = self._mom_types()
-        return ([("activity_type_id", "not in", mom.ids)] if mom else []) + domain
+        if self._act_all():
+            return [("rvt_card", "=", True), ("user_id", "!=", False)]
+        return [("rvt_card", "=", True), "|", ("user_id", "=", uid), "&", ("create_uid", "=", uid), ("user_id", "!=", False)]
 
     @api.model
     def _acts(self, off, today):
         Activity = self.env["mail.activity"].sudo().with_context(active_test=False)
         domain = self._act_domain()
-        cards = Activity.search(domain + [("active", "=", True)], order="date_deadline, id", limit=400)
+        cards = Activity.search(domain + [("active", "=", True)], order="date_deadline, id", limit=500)
         cards |= Activity.search(domain + [("active", "=", False), ("date_done", ">=", today - timedelta(days=DONE_DAYS))],
-                                 order="date_done desc, id desc", limit=100)
+                                 order="date_done desc, id desc", limit=300)
         types, zone = self._act_types(), self.env["rvt.config"]._zone()
         made = lambda act: act.create_date.replace(tzinfo=timezone.utc).astimezone(zone).date() if act.create_date else today
         return [self._act_row(act, off, types, made) for act in cards]
@@ -128,6 +128,9 @@ class RvtDesk(models.AbstractModel):
             "col": act.rvt_colour if act.rvt_colour in COLOURS else "",
             "pin": uid in act.rvt_pin_ids.ids,
             "done": not act.active, "doneOn": off(act.date_done) if act.date_done else None, "fb": act.feedback or "",
+            # the time it was made, and the time it was done (4 Dec 2026: "the time on every card, for accuracy")
+            "atT": self._clock(act.create_date) if act.create_date else "",
+            "doneT": self._clock(act.rvt_done_at) if act.rvt_done_at and not act.active else "",
             "link": self._act_link(act),
             "ed": act.create_uid.id == uid,
         }
@@ -159,14 +162,17 @@ class RvtDesk(models.AbstractModel):
                 "url": "%s/%s/%s" % (self._web_prefix(), path, rec.id)}
 
     # ---- the buttons ---------------------------------------------------------------------------
-    def _card(self, ref, edit=False):
+    def _card(self, ref, edit=False, see=False):
         """A card the person may work on: given to them, or given by them. edit: what it says, its date, for whom, its
-        colour, deleting it: only the one who made it (4 Dec 2026). Done, done & reschedule, the checklist ticks and
-        the pin: both."""
+        colour, deleting it: only the one who made it (4 Dec 2026). Done, done & reschedule and the checklist ticks:
+        both. see: the pin, one's own, on any card one sees. Never an activity not made here."""
         act = self.env["mail.activity"].sudo().with_context(active_test=False).browse(_num(ref)).exists()
-        if not act:
+        if not act or not act.rvt_card:
             raise UserError(self.env._("That card is not there any more. Reload the page."))
-        if edit:
+        if see:
+            if not act.filtered_domain(self._act_domain()):
+                raise AccessError(self.env._("That card is not yours to see."))
+        elif edit:
             if self.env.uid != act.create_uid.id:
                 raise AccessError(self.env._("Only %s, who made this card, can change it.", act.create_uid.name or ""))
         elif self.env.uid not in (act.user_id.id, act.create_uid.id) and not self.env.user.has_group("base.group_system"):
@@ -245,6 +251,8 @@ class RvtDesk(models.AbstractModel):
             "rvt_colour": a.get("col") if a.get("col") in COLOURS else False,
             "res_model_id": self.env["ir.model"]._get_id(model) if model else False, "res_id": res_id or False,
         }
+        if not act:
+            vals["rvt_card"] = True
         given = person != self.env.user and (not act or act.user_id != person)
         if act:
             act.with_context(QUIET).write(vals)
@@ -277,7 +285,7 @@ class RvtDesk(models.AbstractModel):
                 "summary": act.summary, "note": act.note, "activity_type_id": act.activity_type_id.id,
                 "user_id": act.user_id.id, "res_model_id": act.res_model_id.id, "res_id": act.res_id,
                 "date_deadline": self.env["rvt.config"].today() + timedelta(days=nxt),
-                "rvt_colour": act.rvt_colour, "rvt_pin_ids": [(6, 0, act.rvt_pin_ids.ids)],
+                "rvt_colour": act.rvt_colour, "rvt_pin_ids": [(6, 0, act.rvt_pin_ids.ids)], "rvt_card": True,
             }
             giver = act.create_uid if act.create_uid.active else self.env.user
         act.action_feedback(feedback=(a.get("fb") or "").strip() or False)
@@ -300,7 +308,7 @@ class RvtDesk(models.AbstractModel):
         return {}
 
     def _op_act_pin(self, a):
-        act = self._card(a.get("id"))
+        act = self._card(a.get("id"), see=True)
         act.rvt_pin_ids = [(4 if a.get("on") else 3, self.env.uid)]
         return {"id": "ac%s" % act.id}
 
@@ -333,10 +341,8 @@ class RvtDesk(models.AbstractModel):
     def _cron_act_due(self):
         """Every morning: one push to each person whose cards are due that day."""
         today = self.env["rvt.config"].today()
-        mom = self._mom_types()
         cards = self.env["mail.activity"].sudo().search(
-            [("active", "=", True), ("date_deadline", "=", today), ("user_id", "!=", False)]
-            + ([("activity_type_id", "not in", mom.ids)] if mom else []))
+            [("rvt_card", "=", True), ("active", "=", True), ("date_deadline", "=", today), ("user_id", "!=", False)])
         for user, mine in cards.grouped("user_id").items():
             if not user.active or user.share:
                 continue
