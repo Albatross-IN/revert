@@ -6,3 +6,5 @@ from . import ir_ui_menu
 from . import res_config_settings
 from . import rvt_desk_storage
 from . import rvt_desk_setup
+from . import mail_activity
+from . import rvt_desk_actions

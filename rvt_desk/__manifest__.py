@@ -12,7 +12,7 @@ is onboarded here in a few guided steps.
 The screens follow the approved Release 1 preview. Other menus stay hidden
 for staff; administrators keep them.
 """,
-    "version": "20.0.1.8.0",
+    "version": "20.0.1.9.0",
     "category": "Services/Project",
     "license": "LGPL-3",
     "author": "Albatross",
@@ -23,6 +23,7 @@ for staff; administrators keep them.
         "views/login_templates.xml",
         "views/res_config_settings_views.xml",
         "data/rvt_desk_menu.xml",
+        "data/rvt_desk_act_cron.xml",
     ],
     "installable": True,
     "application": True,
