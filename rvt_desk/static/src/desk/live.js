@@ -57,6 +57,8 @@ wrapOP('dtSave',(x,o)=>sync('dtype_save',{id:/^\d+$/.test(String(o.id))?+o.id:''
 wrapOP('dtArch',(x,id,on)=>sync('dtype_archive',{id,on:!!on}));
 wrapOP('agSave',(g,o)=>sync('agency_save',{id:/^a\d+$/.test(String(o.id))?o.id:'',name:o.n,trades:o.tr,lang:o.lang,people:o.people.map(p=>({id:p.id||'',n:p.n,ph:p.ph}))}));
 wrapOP('agArch',(g,id,on)=>sync('agency_archive',{id,on:!!on}));
+/* New Project › Site (15 Dec 2026): a room or zone type typed there is saved for every project */
+wrapOP('etAdd',(t,o)=>sync('etype_add',{name:o.n,kind:o.kind||'any',trades:o.tr||[]}));
 /* Home › Action required (4 Dec 2026): each card is an activity on the server; a new card's id follows the server's */
 wrapOP('actSave',(x,o)=>sync('act_save',{id:o.id||'',t:o.t,tx:o.tx,ck:o.ck,due:o.due,to:o.to,ty:o.ty,col:o.col,pin:!!o.pin,link:o.link?{k:o.link.k,id:o.link.id}:null},x.id));
 wrapOP('actDone',(x,id,fb,nx)=>sync('act_done',{id,fb:fb||'',nx:nx==null?null:nx}));

@@ -59,6 +59,8 @@ const accOf=u=>u&&u.acc?u.acc:[...new Set(((u&&u.roles)||[]).flatMap(r=>ACCROLE[
 const can=k=>accOf(me()).includes(k);
 /* who may change the drawing sets and the agencies: "Setup" or "Set up projects" */
 const canMasters=()=>can('setup')||can('projects');
+/* a new room or zone type (New Project › Site): the principal consultant, a coordinator or an administrator (15 Dec 2026) */
+const canRoomTypes=()=>{const u=me();return !!(u&&['owner','principal','coordinator'].some(r=>has(u,r)))||!!DB.admin};
 /* the greeting follows the clock: morning till 12, afternoon till 5 pm, then evening */
 const greet=()=>{const h=new Date().getHours();return h<12?'Good morning':h<17?'Good afternoon':'Good evening'};
 const canStorage=()=>{const u=me();return !!(u&&(has(u,'owner')||has(u,'principal')))||!!DB.admin};
@@ -229,6 +231,8 @@ const OP={
  agSave(o){let g=o.id?agOf(o.id):null;if(!g){g={id:'a'+Date.now().toString(36),arch:false};DB.agencies.push(g)}
   Object.assign(g,{n:o.n,tr:o.tr.slice(),lang:o.lang||'gu',people:o.people.map(p=>({id:p.id||null,n:p.n,ph:p.ph}))});return g},
  agArch(id,on){const g=agOf(id);if(g)g.arch=!!on;return g},
+ /* New Project › Site (15 Dec 2026): a room or zone type, saved for every later project; it sorts just above "Other room" */
+ etAdd(o){const t={n:o.n,kind:o.kind||'any',tr:(o.tr||[]).slice(),own:true},i=ETYPES.findIndex(x=>x.n==='Other room');ETYPES.splice(i<0?ETYPES.length:i,0,t);ETX[t.n]=t;return t},
  addPhase(t,n){const ph={id:'ph'+Date.now().toString(36),n};(PH[t]=PH[t]||[]).push(ph);return ph},
  delPhase(t,id){PH[t]=(PH[t]||[]).filter(x=>String(x.id)!==String(id));if(!PH[t].length)delete PH[t]},
  /* a finished site leaves the lists; it can be opened again */

@@ -139,6 +139,24 @@ SHEETS.view=(dev,s)=>{const d=dOf(s.id);return {title:sheetNo(d)+' '+d.title,sub
 SHEETS.addtrade=(dev,s)=>({title:'Add a trade',sub:'Setup · trades',body:fld('Name',fin(dev,'nt_n','e.g. Modular kitchen'))+fld('Name in Gujarati',fin(dev,'nt_gu','ગુજરાતી'))+fld('Name in Hindi',fin(dev,'nt_hi','हिंदी')),foot:cancelB()+Bt('Add','doaddtrade',null,'gold','plus')});
 SHEETS.addagency=(dev,s)=>({title:'Add an agency',sub:s.back?'It is kept in Setup › Agencies and can be chosen on every project':'Setup · agencies and their people',body:fld('Firm name',fin(dev,'na_n','e.g. Vishwakarma Wood Works'))+fld('Trade',fsel(dev,'na_t',TRADES.map(t=>[t.id,t.n]),'Choose'))+fld('Contact person',fin(dev,'na_p','Name'))+fld('WhatsApp number',fin(dev,'na_ph','98xxx xxxxx',1))+fld('Language',chips(dev,'na_l',[['gu','ગુજરાતી'],['hi','हिंदी'],['en','English']])),foot:cancelB()+Bt('Add','doaddagency',null,'gold','plus')});
 
+/* ---------- New Project › Site (15 Dec 2026): a new room or zone type, and every saved one to pick from ---------- */
+const ETKIND=[['home','Home'],['office','Office'],['clinic','Clinic / hospital'],['any','Any site']];
+SHEETS.etnew=(dev,s)=>{const tr=dev.f.et_tr||[];return {title:'New room or zone',sub:'Saved for every project · added to this one now',
+ body:fld('Name',fin(dev,'et_n','e.g. Walk-in wardrobe'))+fld('Kind of site',chips(dev,'et_k',ETKIND),'Offered first on sites of this kind; every kind can pick it from More.')
+  +fld('Trades usually in it',`<div class="chips">${TRADES.map(t=>`<button type="button" class="chip tg sm" data-a="ettr" data-v="${t.id}" aria-pressed="${tr.includes(t.id)}">${ic('check')}${esc(t.n)}</button>`).join('')}</div>`,'Pre-ticked in the Trades step. Setup › Room types changes them later.'),
+ foot:cancelB()+Bt('Save and add','doetnew',null,'gold','check')}};
+SHEETS.etmore=(dev,s)=>{const ob=dev.ob||{ents:[],kind:'any'},q=(dev.f.em_q||'').trim().toLowerCase(),kind=ob.kind==='other'?'any':ob.kind,
+  all=[...ETYPES.map(t=>[t.n,t.kind,t.tr]),...EXTRAS.filter(n=>!ETX[n]).map(n=>[n,'any',[]])],
+  list=all.filter(x=>!q||x[0].toLowerCase().includes(q)),inList=n=>ob.ents.filter(e=>e.n.replace(/ \d+$/,'')===n).length,
+  groups=[kind,'any','home','office','clinic'].filter((k,i,a)=>a.indexOf(k)===i).map(k=>[k,list.filter(x=>x[1]===k)]).filter(g=>g[1].length),
+  row=x=>{const c=inList(x[0]),tr=x[2].map(t=>TX[t]&&TX[t].s).filter(Boolean).join(' · ');
+   return `<button type="button" class="rw lk" data-a="etpick" data-v="${esc(x[0])}"><i class="box">${ic('plus')}</i><div class="m"><div class="t1">${esc(x[0])}</div>${tr?`<div class="t2">${esc(tr)}</div>`:''}</div>${c?pill(c+' in the list','ok'):''}</button>`};
+ return {title:'All rooms and zones',sub:plural(all.length,'saved type')+' · tap to add it to this project',
+  body:`<div class="pksearch">${ic('search')}<input class="inp" id="${dev.id}_em_q" data-m="em_q" data-ri="1" value="${esc(dev.f.em_q||'')}" placeholder="Search" autocomplete="off" aria-label="Search"></div>
+  <div class="pklist etm" data-sc="etmore">${groups.map(g=>`<div class="lbl">${esc((ETKIND.find(k=>k[0]===g[0])||[0,g[0]])[1])} · ${g[1].length}</div><div class="rows">${g[1].map(row).join('')}</div>`).join('')
+   ||empty('Nothing saved by that name.','search')+(q&&canRoomTypes()?`<button type="button" class="btn blk" data-a="etnew" data-v="${esc(dev.f.em_q.trim())}">${ic('plus')}<span>Save “${esc(dev.f.em_q.trim())}” as a new room or zone</span></button>`:'')}</div>`,
+  foot:(canRoomTypes()?Bt('New room or zone','etnew',null,'ghost','plus'):'')+Bt('Done','close',null,'gold','check')}};
+
 /* ---------- Setup › Drawing sets and Agencies: add, change, archive (3 Dec 2026) ---------- */
 SHEETS.dtedit=(dev,s)=>({title:s.i==null?'Add a drawing':'Change the drawing',sub:'Setup · standard drawing sets · proposed at onboarding for its trade',
  body:`<div class="two">${fld('Code',fin(dev,'dt_code','e.g. EL'),'1 to 8 letters or digits; sheet numbers are made from it (EL-01)')+fld('Due after (days)',fin(dev,'dt_off','e.g. 9',1),'days after onboarding')}</div>`
@@ -193,7 +211,8 @@ function obWizard(dev){const ob=dev.ob,s=ob.step,edit=!!ob.pid&&pOf(ob.pid).onb;
   body=fld('Start from a preset',`<div class="chips">${PRESETS.map(x=>`<button type="button" class="chip" data-a="obpreset" data-v="${esc(x.n)}" aria-pressed="${ob.preset===x.n}">${esc(x.n)}</button>`).join('')}</div>`,'One tap fills the list; then rename, remove or add.')
    +(tasks.length?`<div class="note gold">${ic('layers')}<span>Earlier room tasks of this project. Use one as an entity instead of creating a second: ${tasks.map(t=>`<button type="button" class="chip" data-a="obtask" data-v="${esc(t.n)}">${ic('plus')}${esc(t.n)}</button>`).join(' ')}</span></div>`:'')
    +`<div class="lbl mt">Rooms and zones · ${ob.ents.length} · one task each</div><div class="entlist">${ob.ents.map((e,i)=>`<div class="entrow">${mo('ents.'+i+'.n',e.n,'Name')}${msel('ents.'+i+'.ty',e.ty,[...ETYPES.map(t=>[t.n,t.n]),...(e.ty&&!ETX[e.ty]?[[e.ty,e.ty]]:[])])}${e.id?pill('exists','plain'):e.task?pill('earlier task','gold'):`<button type="button" class="ib" data-a="obdel" data-v="${i}" aria-label="Remove">${ic('x')}</button>`}</div>`).join('')||empty('Pick a preset or add rooms one by one.','grid')}</div>
-   <div class="lbl mt">Add</div><div class="chips">${[...new Set([...ETYPES.filter(t=>t.kind===ob.kind||t.kind==='any').map(t=>t.n),...EXTRAS])].map(n=>`<button type="button" class="chip" data-a="obadd" data-v="${esc(n)}">${ic('plus')}${esc(n)}</button>`).join('')}</div>
+   <div class="obaddh mt">${canRoomTypes()?Bt('Add','etnew',null,'sm pri','plus')+'<span class="mu f12">a room or zone that is not listed: it is saved for every project</span>':'<span class="lbl">Add</span>'}</div>
+   <div class="chips clip2">${[...new Set([...ETYPES.filter(t=>t.kind===ob.kind||t.kind==='any').map(t=>t.n),...EXTRAS])].map(n=>`<button type="button" class="chip" data-a="obadd" data-v="${esc(n)}">${ic('plus')}${esc(n)}</button>`).join('')}<button type="button" class="chip more" data-a="etmore" aria-label="All rooms and zones">More${ic('plus')}</button></div>
    <div class="note">${ic('info')}A “Whole site” entity carries work that belongs to no single room: main board, main lines, final cleaning. No measurements in this release.</div>`}
  if(s===4){const on=obTrades(ob),off=TRADES.filter(t=>!ob.tr[t.id]||!ob.tr[t.id].on);
   body=`<div class="lbl">Trades on this project · ${on.length}</div><div class="trlist">${on.map(t=>{const x=ob.tr[t],ags=DB.agencies.filter(a=>!a.arch&&a.tr.includes(t));return `<div class="trrow"><button type="button" class="chip tg" data-a="obtrade" data-v="${t}" aria-pressed="true">${ic('check')}${esc(TX[t].n)}</button>${msel('tr.'+t+'.ag',x.ag,ags.map(a=>[a.id,agLbl(a)]),'Undecided')}

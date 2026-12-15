@@ -72,6 +72,8 @@ const accOf=u=>u&&u.acc?u.acc:[...new Set(((u&&u.roles)||[]).flatMap(r=>ACCROLE[
 const can=k=>accOf(me()).includes(k);
 /* who may change the drawing sets and the agencies: "Setup" or "Set up projects" */
 const canMasters=()=>can('setup')||can('projects');
+/* a new room or zone type (New Project › Site): the principal consultant, a coordinator or an administrator (15 Dec 2026) */
+const canRoomTypes=()=>{const u=me();return !!(u&&['owner','principal','coordinator'].some(r=>has(u,r)))||!!DB.admin};
 /* the greeting follows the clock: morning till 12, afternoon till 5 pm, then evening */
 const greet=()=>{const h=new Date().getHours();return h<12?'Good morning':h<17?'Good afternoon':'Good evening'};
 const canStorage=()=>{const u=me();return !!(u&&(has(u,'owner')||has(u,'principal')))||!!DB.admin};
@@ -242,6 +244,8 @@ const OP={
  agSave(o){let g=o.id?agOf(o.id):null;if(!g){g={id:'a'+Date.now().toString(36),arch:false};DB.agencies.push(g)}
   Object.assign(g,{n:o.n,tr:o.tr.slice(),lang:o.lang||'gu',people:o.people.map(p=>({id:p.id||null,n:p.n,ph:p.ph}))});return g},
  agArch(id,on){const g=agOf(id);if(g)g.arch=!!on;return g},
+ /* New Project › Site (15 Dec 2026): a room or zone type, saved for every later project; it sorts just above "Other room" */
+ etAdd(o){const t={n:o.n,kind:o.kind||'any',tr:(o.tr||[]).slice(),own:true},i=ETYPES.findIndex(x=>x.n==='Other room');ETYPES.splice(i<0?ETYPES.length:i,0,t);ETX[t.n]=t;return t},
  addPhase(t,n){const ph={id:'ph'+Date.now().toString(36),n};(PH[t]=PH[t]||[]).push(ph);return ph},
  delPhase(t,id){PH[t]=(PH[t]||[]).filter(x=>String(x.id)!==String(id));if(!PH[t].length)delete PH[t]},
  /* a finished site leaves the lists; it can be opened again */
@@ -895,6 +899,24 @@ SHEETS.view=(dev,s)=>{const d=dOf(s.id);return {title:sheetNo(d)+' '+d.title,sub
 SHEETS.addtrade=(dev,s)=>({title:'Add a trade',sub:'Setup · trades',body:fld('Name',fin(dev,'nt_n','e.g. Modular kitchen'))+fld('Name in Gujarati',fin(dev,'nt_gu','ગુજરાતી'))+fld('Name in Hindi',fin(dev,'nt_hi','हिंदी')),foot:cancelB()+Bt('Add','doaddtrade',null,'gold','plus')});
 SHEETS.addagency=(dev,s)=>({title:'Add an agency',sub:s.back?'It is kept in Setup › Agencies and can be chosen on every project':'Setup · agencies and their people',body:fld('Firm name',fin(dev,'na_n','e.g. Vishwakarma Wood Works'))+fld('Trade',fsel(dev,'na_t',TRADES.map(t=>[t.id,t.n]),'Choose'))+fld('Contact person',fin(dev,'na_p','Name'))+fld('WhatsApp number',fin(dev,'na_ph','98xxx xxxxx',1))+fld('Language',chips(dev,'na_l',[['gu','ગુજરાતી'],['hi','हिंदी'],['en','English']])),foot:cancelB()+Bt('Add','doaddagency',null,'gold','plus')});
 
+/* ---------- New Project › Site (15 Dec 2026): a new room or zone type, and every saved one to pick from ---------- */
+const ETKIND=[['home','Home'],['office','Office'],['clinic','Clinic / hospital'],['any','Any site']];
+SHEETS.etnew=(dev,s)=>{const tr=dev.f.et_tr||[];return {title:'New room or zone',sub:'Saved for every project · added to this one now',
+ body:fld('Name',fin(dev,'et_n','e.g. Walk-in wardrobe'))+fld('Kind of site',chips(dev,'et_k',ETKIND),'Offered first on sites of this kind; every kind can pick it from More.')
+  +fld('Trades usually in it',`<div class="chips">${TRADES.map(t=>`<button type="button" class="chip tg sm" data-a="ettr" data-v="${t.id}" aria-pressed="${tr.includes(t.id)}">${ic('check')}${esc(t.n)}</button>`).join('')}</div>`,'Pre-ticked in the Trades step. Setup › Room types changes them later.'),
+ foot:cancelB()+Bt('Save and add','doetnew',null,'gold','check')}};
+SHEETS.etmore=(dev,s)=>{const ob=dev.ob||{ents:[],kind:'any'},q=(dev.f.em_q||'').trim().toLowerCase(),kind=ob.kind==='other'?'any':ob.kind,
+  all=[...ETYPES.map(t=>[t.n,t.kind,t.tr]),...EXTRAS.filter(n=>!ETX[n]).map(n=>[n,'any',[]])],
+  list=all.filter(x=>!q||x[0].toLowerCase().includes(q)),inList=n=>ob.ents.filter(e=>e.n.replace(/ \d+$/,'')===n).length,
+  groups=[kind,'any','home','office','clinic'].filter((k,i,a)=>a.indexOf(k)===i).map(k=>[k,list.filter(x=>x[1]===k)]).filter(g=>g[1].length),
+  row=x=>{const c=inList(x[0]),tr=x[2].map(t=>TX[t]&&TX[t].s).filter(Boolean).join(' · ');
+   return `<button type="button" class="rw lk" data-a="etpick" data-v="${esc(x[0])}"><i class="box">${ic('plus')}</i><div class="m"><div class="t1">${esc(x[0])}</div>${tr?`<div class="t2">${esc(tr)}</div>`:''}</div>${c?pill(c+' in the list','ok'):''}</button>`};
+ return {title:'All rooms and zones',sub:plural(all.length,'saved type')+' · tap to add it to this project',
+  body:`<div class="pksearch">${ic('search')}<input class="inp" id="${dev.id}_em_q" data-m="em_q" data-ri="1" value="${esc(dev.f.em_q||'')}" placeholder="Search" autocomplete="off" aria-label="Search"></div>
+  <div class="pklist etm" data-sc="etmore">${groups.map(g=>`<div class="lbl">${esc((ETKIND.find(k=>k[0]===g[0])||[0,g[0]])[1])} · ${g[1].length}</div><div class="rows">${g[1].map(row).join('')}</div>`).join('')
+   ||empty('Nothing saved by that name.','search')+(q&&canRoomTypes()?`<button type="button" class="btn blk" data-a="etnew" data-v="${esc(dev.f.em_q.trim())}">${ic('plus')}<span>Save “${esc(dev.f.em_q.trim())}” as a new room or zone</span></button>`:'')}</div>`,
+  foot:(canRoomTypes()?Bt('New room or zone','etnew',null,'ghost','plus'):'')+Bt('Done','close',null,'gold','check')}};
+
 /* ---------- Setup › Drawing sets and Agencies: add, change, archive (3 Dec 2026) ---------- */
 SHEETS.dtedit=(dev,s)=>({title:s.i==null?'Add a drawing':'Change the drawing',sub:'Setup · standard drawing sets · proposed at onboarding for its trade',
  body:`<div class="two">${fld('Code',fin(dev,'dt_code','e.g. EL'),'1 to 8 letters or digits; sheet numbers are made from it (EL-01)')+fld('Due after (days)',fin(dev,'dt_off','e.g. 9',1),'days after onboarding')}</div>`
@@ -949,7 +971,8 @@ function obWizard(dev){const ob=dev.ob,s=ob.step,edit=!!ob.pid&&pOf(ob.pid).onb;
   body=fld('Start from a preset',`<div class="chips">${PRESETS.map(x=>`<button type="button" class="chip" data-a="obpreset" data-v="${esc(x.n)}" aria-pressed="${ob.preset===x.n}">${esc(x.n)}</button>`).join('')}</div>`,'One tap fills the list; then rename, remove or add.')
    +(tasks.length?`<div class="note gold">${ic('layers')}<span>Earlier room tasks of this project. Use one as an entity instead of creating a second: ${tasks.map(t=>`<button type="button" class="chip" data-a="obtask" data-v="${esc(t.n)}">${ic('plus')}${esc(t.n)}</button>`).join(' ')}</span></div>`:'')
    +`<div class="lbl mt">Rooms and zones · ${ob.ents.length} · one task each</div><div class="entlist">${ob.ents.map((e,i)=>`<div class="entrow">${mo('ents.'+i+'.n',e.n,'Name')}${msel('ents.'+i+'.ty',e.ty,[...ETYPES.map(t=>[t.n,t.n]),...(e.ty&&!ETX[e.ty]?[[e.ty,e.ty]]:[])])}${e.id?pill('exists','plain'):e.task?pill('earlier task','gold'):`<button type="button" class="ib" data-a="obdel" data-v="${i}" aria-label="Remove">${ic('x')}</button>`}</div>`).join('')||empty('Pick a preset or add rooms one by one.','grid')}</div>
-   <div class="lbl mt">Add</div><div class="chips">${[...new Set([...ETYPES.filter(t=>t.kind===ob.kind||t.kind==='any').map(t=>t.n),...EXTRAS])].map(n=>`<button type="button" class="chip" data-a="obadd" data-v="${esc(n)}">${ic('plus')}${esc(n)}</button>`).join('')}</div>
+   <div class="obaddh mt">${canRoomTypes()?Bt('Add','etnew',null,'sm pri','plus')+'<span class="mu f12">a room or zone that is not listed: it is saved for every project</span>':'<span class="lbl">Add</span>'}</div>
+   <div class="chips clip2">${[...new Set([...ETYPES.filter(t=>t.kind===ob.kind||t.kind==='any').map(t=>t.n),...EXTRAS])].map(n=>`<button type="button" class="chip" data-a="obadd" data-v="${esc(n)}">${ic('plus')}${esc(n)}</button>`).join('')}<button type="button" class="chip more" data-a="etmore" aria-label="All rooms and zones">More${ic('plus')}</button></div>
    <div class="note">${ic('info')}A “Whole site” entity carries work that belongs to no single room: main board, main lines, final cleaning. No measurements in this release.</div>`}
  if(s===4){const on=obTrades(ob),off=TRADES.filter(t=>!ob.tr[t.id]||!ob.tr[t.id].on);
   body=`<div class="lbl">Trades on this project · ${on.length}</div><div class="trlist">${on.map(t=>{const x=ob.tr[t],ags=DB.agencies.filter(a=>!a.arch&&a.tr.includes(t));return `<div class="trrow"><button type="button" class="chip tg" data-a="obtrade" data-v="${t}" aria-pressed="true">${ic('check')}${esc(TX[t].n)}</button>${msel('tr.'+t+'.ag',x.ag,ags.map(a=>[a.id,agLbl(a)]),'Undecided')}
@@ -1385,6 +1408,7 @@ function openDwg(dev,id){const d=dOf(id);if(dev.phone){if(!(top(dev).s==='dwg'&&
 function relPrefill(dev,d){const p=pOf(d.pid),own=d.t&&planOf(p,d.t)&&planOf(p,d.t).ag;Object.keys(dev.f).filter(k=>k.startsWith('rc_')).forEach(k=>delete dev.f[k]);
  if(own)dev.f['rc_'+own]=true;else if(!d.t)p.plan.filter(x=>x.ag&&['carp','civ'].includes(x.t)).forEach(x=>dev.f['rc_'+x.ag]=true);if(d.forClient)dev.f.rc_client=true;openSheet(dev,'release',{id:d.id})}
 function setPath(o,path,v){const ks=path.split('.');let x=o;ks.slice(0,-1).forEach(k=>x=x[k]);x[ks[ks.length-1]]=v}
+const etName=s=>{s=String(s||'').trim().replace(/\s+/g,' ');return s.charAt(0).toUpperCase()+s.slice(1)};
 const guessType=n=>{const s=n.toLowerCase();return /draw|living|hall/.test(s)?'Living room':/master/.test(s)?'Master bedroom':/bed/.test(s)?'Bedroom':/kitchen/.test(s)?'Kitchen':/pu?ja|pooja/.test(s)?'Pooja room':/toilet|bath/.test(s)?'Toilet':/cabin/.test(s)?'Cabin':ETX[n]?n:'Other room'};
 
 const A={
@@ -1597,6 +1621,17 @@ const A={
  doaddtrade(v,el,dev){const f=dev.f,n=(f.nt_n||'').trim();if(!n)return toast('Type the trade’s name.','wait');const t={id:'t'+TRADES.length,n,s:n.slice(0,5),gu:f.nt_gu||n,hi:f.nt_hi||n};TRADES.push(t);TX[t.id]=t;f.nt_n=f.nt_gu=f.nt_hi='';dev.sheet=null;
   /* added from the project's trades step: it is on for this project at once */
   if(dev.ob){dev.ob.tr[t.id]={on:true,ag:'',by:7,had:false};toast(`Trade “${n}” added and ticked for this project.`)}else toast(`Trade “${n}” added. It is offered at the next onboarding.`)},
+ /* New Project › Site (15 Dec 2026): "Add" saves a room or zone type for every project and puts it on this one; "More" lists every saved one */
+ etnew(v,el,dev){if(!canRoomTypes())return toast('New rooms and zones are added by the principal consultant, a coordinator or an administrator.','wait');const ob=dev.ob,other=ETX['Other room'];
+  Object.assign(dev.f,{et_n:v||'',et_k:ob&&ob.kind&&ob.kind!=='other'?ob.kind:'any',et_tr:other?other.tr.slice():[]});UI.focus=dev.id+'_et_n';openSheet(dev,'etnew',{back:dev.sheet&&dev.sheet.k==='etmore'?dev.sheet:null})},
+ ettr(v,el,dev){const tr=dev.f.et_tr=dev.f.et_tr||[],i=tr.indexOf(v);i<0?tr.push(v):tr.splice(i,1)},
+ etmore(v,el,dev){dev.f.em_q='';openSheet(dev,'etmore')},
+ etpick(v,el,dev){if(!dev.ob)return;A.obadd(v,el,dev);toast(`${v} added · ${plural(dev.ob.ents.length,'room and zone','rooms and zones')} on this project.`)},
+ doetnew(v,el,dev){const f=dev.f,n=etName(f.et_n);if(!n)return toast('Type the room’s or zone’s name.','wait');if(n.length>60)return toast('Keep the name under 60 letters.','wait');
+  const same=ETYPES.find(t=>t.n.toLowerCase()===n.toLowerCase())||(EXTRAS.find(x=>x.toLowerCase()===n.toLowerCase())&&{n:EXTRAS.find(x=>x.toLowerCase()===n.toLowerCase())});
+  if(!same)OP.etAdd({n,kind:f.et_k||'any',tr:(f.et_tr||[]).slice()});
+  const name=same?same.n:n;f.et_n='';dev.sheet=(dev.sheet&&dev.sheet.back)||null;if(dev.ob)A.obadd(name,el,dev);
+  toast(same?`${name} is already saved. Added to this project.`:`${name} saved for every project and added to this one.`)},
  doaddagency(v,el,dev){const f=dev.f;if(!(f.na_n||'').trim()||!f.na_t)return toast('Give the firm’s name and its trade.','wait');const g={id:'a'+(DB.agencies.length+1),n:f.na_n.trim(),tr:[f.na_t],lang:f.na_l||'gu',people:[{n:f.na_p||'Owner',ph:f.na_ph||'—'}]},back=dev.sheet&&dev.sheet.back;DB.agencies.push(g);f.na_n=f.na_p=f.na_ph='';dev.sheet=back||null;if(back&&back.k==='assign')f.a_ag=g.id;toast(back?'Agency added. Save to give it this trade.':'Agency added.')},
  /* agency and client apps */
  silang(v,el,dev){UI.lang[dev.id]=v;dev.si.step='phone';dev.f.si_ph=dev.id==='agency'?agOf(UI.agency).people[0].ph:pOf(UI.clientPid).client.contacts[0].ph},
@@ -1671,8 +1706,9 @@ function shellHTML(){const v=UI.view,D=UI.devs,dvw=(id,html)=>`<div class="dv dv
    the theme. Flutter: a secure token, the route stack and the form drafts in local storage, restored before the first frame. */
 const SKEY='rvt_r1_preview_s3',TRANSIENT=['flash','splash','push','party','sh','fh','pt','spT','_k','_n','_sk','toEnd','seen'];
 let SCROLL={},BOOT=true;
-const mastersSnap=()=>({trades:TRADES.map(t=>Object.assign({},t)),etr:ETYPES.map(e=>e.tr.slice()),dt:DTYPES.map(d=>[d.client,d.appr])});
+const mastersSnap=()=>({trades:TRADES.map(t=>Object.assign({},t)),own:ETYPES.filter(e=>e.own).map(e=>({n:e.n,kind:e.kind,tr:e.tr.slice()})),etr:ETYPES.map(e=>e.tr.slice()),dt:DTYPES.map(d=>[d.client,d.appr])});
 function mastersApply(m){TRADES.slice(m.trades.length).forEach(t=>delete TX[t.id]);TRADES.length=Math.min(TRADES.length,m.trades.length);m.trades.slice(TRADES.length).forEach(t=>{TRADES.push(t);TX[t.id]=t});
+ ETYPES.filter(e=>e.own).forEach(e=>{ETYPES.splice(ETYPES.indexOf(e),1);delete ETX[e.n]});(m.own||[]).forEach(e=>OP.etAdd(e));
  m.etr.forEach((tr,i)=>{if(ETYPES[i])ETYPES[i].tr=tr.slice()});m.dt.forEach((f,i)=>{if(DTYPES[i]){DTYPES[i].client=f[0];DTYPES[i].appr=f[1]}})}
 const M0=JSON.stringify(mastersSnap());
 function save(){try{document.querySelectorAll('#app [data-sc]').forEach(el=>{const d=el.closest('[data-dev]');SCROLL[(d?d.dataset.dev:'')+':'+el.dataset.sc]=[el.scrollTop,el.scrollLeft]});
@@ -1706,7 +1742,14 @@ function confetti(rect){const fx=document.getElementById('fx');if(!fx||RM()||!re
    if(p.star){const r=p.r*2.6;g.beginPath();g.moveTo(p.x,p.y-r);g.quadraticCurveTo(p.x,p.y,p.x+r,p.y);g.quadraticCurveTo(p.x,p.y,p.x,p.y+r);g.quadraticCurveTo(p.x,p.y,p.x-r,p.y);g.quadraticCurveTo(p.x,p.y,p.x,p.y-r);g.fill()}else{g.beginPath();g.arc(p.x,p.y,p.r,0,6.28);g.fill()}});requestAnimationFrame(step)})(t0)}
 function countUp(root){if(RM())return;root.querySelectorAll('.enter [data-cu]').forEach(el=>{const to=+el.dataset.cu;if(!(to>0)||to>999)return;const sc=el.closest('.pscr'),sp=(sc&&sc.querySelector('.splash'))||document.getElementById('intro'),t0=performance.now()+(sp?(sp.classList.contains('quick')?1300:3350):0)+120,d=850;el.textContent='0';
   const step=t=>{const k=Math.max(0,Math.min(1,(t-t0)/d)),e=1-Math.pow(1-k,3);el.textContent=Math.round(to*e);if(k<1&&el.isConnected)requestAnimationFrame(step)};requestAnimationFrame(step)})}
-function afterRender(root){sliders(root);countUp(root);tapRing();
+/* a long row of chips (New Project › Site) keeps two lines; "More" takes the last place and lists them all */
+function clipChips(root){(root||document).querySelectorAll('.chips.clip2').forEach(box=>{const more=box.querySelector('.more');if(!more)return;
+ const kids=[...box.children].filter(c=>c!==more);kids.forEach(c=>c.style.display='');if(!box.offsetParent)return;
+ const tops=[...new Set([...box.children].map(c=>c.offsetTop))].sort((a,b)=>a-b);if(tops.length<3)return;
+ for(let i=kids.length-1;i>=0&&more.offsetTop>tops[1];i--)kids[i].style.display='none'})}
+addEventListener('resize',()=>{clearTimeout(clipChips.t);clipChips.t=setTimeout(()=>clipChips(document),120)});
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>clipChips(document));
+function afterRender(root){sliders(root);countUp(root);tapRing();clipChips(root);
  root.querySelectorAll('.pbody').forEach(b=>{if(b.scrollTop>6)b.closest('.pscr').classList.add('scrolled')});
  Object.values(UI.devs).forEach(d=>{const box=root.querySelector('.dv-'+d.id+' .pscr')||root.querySelector('.dv-'+d.id+' .bw');
   if(d.splash&&d.spT){const el=root.querySelector('.dv-'+d.id+' .splash'),dt=performance.now()-d.spT;if(el&&dt>80&&el.getAnimations)el.getAnimations({subtree:true}).forEach(a=>{try{a.currentTime=(a.currentTime||0)+dt}catch(e){}})}
@@ -1984,6 +2027,8 @@ wrapOP('pointSay',(m,x,o)=>{const body={text:o.text||'',kind:o.k,secs:o.secs||0,
 pmUrl=function(m,size){if(size==='poster'){if(m.thumb)return m.thumb;const pid=num(m.id);return m.poster&&pid&&pid.length<12?`${API}/files/pmsg/${pid}?poster=1`:''}if(m.url)return m.url;if(m.file===false)return '';const id=num(m.id);if(!id||id.length>=12)return '';return `${API}/files/pmsg/${id}${size?'?size='+size:''}`};
 /* a trade added from the trades step of the wizard */
 const addtrade0=A.doaddtrade;A.doaddtrade=function(v,el,dev){const f=dev.f,a={name:(f.nt_n||'').trim(),gu:f.nt_gu||'',hi:f.nt_hi||''},n=TRADES.length;addtrade0.apply(A,arguments);if(TRADES.length>n)sync('add_trade',a,TRADES[TRADES.length-1].id)};
+/* New Project › Site (15 Dec 2026): a room or zone type typed there is saved for every project */
+wrapOP('etAdd',(t,o)=>sync('etype_add',{name:o.n,kind:o.kind||'any',trades:o.tr||[]}));
 wrapOP('addPhase',(ph,t,n)=>sync('add_phase',{trade:t,name:n}));
 wrapOP('delPhase',(r,t,id)=>sync('del_phase',{phase:id}));
 wrapOP('complete',(r,p,on)=>sync('complete',{project:p.id,on:!!on}));

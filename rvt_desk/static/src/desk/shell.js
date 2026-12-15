@@ -12,6 +12,7 @@ function openDwg(dev,id){const d=dOf(id);if(dev.phone){if(!(top(dev).s==='dwg'&&
 function relPrefill(dev,d){const p=pOf(d.pid),own=d.t&&planOf(p,d.t)&&planOf(p,d.t).ag;Object.keys(dev.f).filter(k=>k.startsWith('rc_')).forEach(k=>delete dev.f[k]);
  if(own)dev.f['rc_'+own]=true;else if(!d.t)p.plan.filter(x=>x.ag&&['carp','civ'].includes(x.t)).forEach(x=>dev.f['rc_'+x.ag]=true);if(d.forClient)dev.f.rc_client=true;openSheet(dev,'release',{id:d.id})}
 function setPath(o,path,v){const ks=path.split('.');let x=o;ks.slice(0,-1).forEach(k=>x=x[k]);x[ks[ks.length-1]]=v}
+const etName=s=>{s=String(s||'').trim().replace(/\s+/g,' ');return s.charAt(0).toUpperCase()+s.slice(1)};
 const guessType=n=>{const s=n.toLowerCase();return /draw|living|hall/.test(s)?'Living room':/master/.test(s)?'Master bedroom':/bed/.test(s)?'Bedroom':/kitchen/.test(s)?'Kitchen':/pu?ja|pooja/.test(s)?'Pooja room':/toilet|bath/.test(s)?'Toilet':/cabin/.test(s)?'Cabin':ETX[n]?n:'Other room'};
 
 const A={
@@ -224,6 +225,17 @@ const A={
  doaddtrade(v,el,dev){const f=dev.f,n=(f.nt_n||'').trim();if(!n)return toast('Type the trade’s name.','wait');const t={id:'t'+TRADES.length,n,s:n.slice(0,5),gu:f.nt_gu||n,hi:f.nt_hi||n};TRADES.push(t);TX[t.id]=t;f.nt_n=f.nt_gu=f.nt_hi='';dev.sheet=null;
   /* added from the project's trades step: it is on for this project at once */
   if(dev.ob){dev.ob.tr[t.id]={on:true,ag:'',by:7,had:false};toast(`Trade “${n}” added and ticked for this project.`)}else toast(`Trade “${n}” added. It is offered at the next onboarding.`)},
+ /* New Project › Site (15 Dec 2026): "Add" saves a room or zone type for every project and puts it on this one; "More" lists every saved one */
+ etnew(v,el,dev){if(!canRoomTypes())return toast('New rooms and zones are added by the principal consultant, a coordinator or an administrator.','wait');const ob=dev.ob,other=ETX['Other room'];
+  Object.assign(dev.f,{et_n:v||'',et_k:ob&&ob.kind&&ob.kind!=='other'?ob.kind:'any',et_tr:other?other.tr.slice():[]});UI.focus=dev.id+'_et_n';openSheet(dev,'etnew',{back:dev.sheet&&dev.sheet.k==='etmore'?dev.sheet:null})},
+ ettr(v,el,dev){const tr=dev.f.et_tr=dev.f.et_tr||[],i=tr.indexOf(v);i<0?tr.push(v):tr.splice(i,1)},
+ etmore(v,el,dev){dev.f.em_q='';openSheet(dev,'etmore')},
+ etpick(v,el,dev){if(!dev.ob)return;A.obadd(v,el,dev);toast(`${v} added · ${plural(dev.ob.ents.length,'room and zone','rooms and zones')} on this project.`)},
+ doetnew(v,el,dev){const f=dev.f,n=etName(f.et_n);if(!n)return toast('Type the room’s or zone’s name.','wait');if(n.length>60)return toast('Keep the name under 60 letters.','wait');
+  const same=ETYPES.find(t=>t.n.toLowerCase()===n.toLowerCase())||(EXTRAS.find(x=>x.toLowerCase()===n.toLowerCase())&&{n:EXTRAS.find(x=>x.toLowerCase()===n.toLowerCase())});
+  if(!same)OP.etAdd({n,kind:f.et_k||'any',tr:(f.et_tr||[]).slice()});
+  const name=same?same.n:n;f.et_n='';dev.sheet=(dev.sheet&&dev.sheet.back)||null;if(dev.ob)A.obadd(name,el,dev);
+  toast(same?`${name} is already saved. Added to this project.`:`${name} saved for every project and added to this one.`)},
  doaddagency(v,el,dev){const f=dev.f;if(!(f.na_n||'').trim()||!f.na_t)return toast('Give the firm’s name and its trade.','wait');const g={id:'a'+(DB.agencies.length+1),n:f.na_n.trim(),tr:[f.na_t],lang:f.na_l||'gu',people:[{n:f.na_p||'Owner',ph:f.na_ph||'—'}]},back=dev.sheet&&dev.sheet.back;DB.agencies.push(g);f.na_n=f.na_p=f.na_ph='';dev.sheet=back||null;if(back&&back.k==='assign')f.a_ag=g.id;toast(back?'Agency added. Save to give it this trade.':'Agency added.')},
  /* agency and client apps */
  silang(v,el,dev){UI.lang[dev.id]=v;dev.si.step='phone';dev.f.si_ph=dev.id==='agency'?agOf(UI.agency).people[0].ph:pOf(UI.clientPid).client.contacts[0].ph},
@@ -298,8 +310,9 @@ function shellHTML(){const v=UI.view,D=UI.devs,dvw=(id,html)=>`<div class="dv dv
    the theme. Flutter: a secure token, the route stack and the form drafts in local storage, restored before the first frame. */
 const SKEY='rvt_r1_preview_s3',TRANSIENT=['flash','splash','push','party','sh','fh','pt','spT','_k','_n','_sk','toEnd','seen'];
 let SCROLL={},BOOT=true;
-const mastersSnap=()=>({trades:TRADES.map(t=>Object.assign({},t)),etr:ETYPES.map(e=>e.tr.slice()),dt:DTYPES.map(d=>[d.client,d.appr])});
+const mastersSnap=()=>({trades:TRADES.map(t=>Object.assign({},t)),own:ETYPES.filter(e=>e.own).map(e=>({n:e.n,kind:e.kind,tr:e.tr.slice()})),etr:ETYPES.map(e=>e.tr.slice()),dt:DTYPES.map(d=>[d.client,d.appr])});
 function mastersApply(m){TRADES.slice(m.trades.length).forEach(t=>delete TX[t.id]);TRADES.length=Math.min(TRADES.length,m.trades.length);m.trades.slice(TRADES.length).forEach(t=>{TRADES.push(t);TX[t.id]=t});
+ ETYPES.filter(e=>e.own).forEach(e=>{ETYPES.splice(ETYPES.indexOf(e),1);delete ETX[e.n]});(m.own||[]).forEach(e=>OP.etAdd(e));
  m.etr.forEach((tr,i)=>{if(ETYPES[i])ETYPES[i].tr=tr.slice()});m.dt.forEach((f,i)=>{if(DTYPES[i]){DTYPES[i].client=f[0];DTYPES[i].appr=f[1]}})}
 const M0=JSON.stringify(mastersSnap());
 function save(){try{document.querySelectorAll('#app [data-sc]').forEach(el=>{const d=el.closest('[data-dev]');SCROLL[(d?d.dataset.dev:'')+':'+el.dataset.sc]=[el.scrollTop,el.scrollLeft]});
@@ -333,7 +346,14 @@ function confetti(rect){const fx=document.getElementById('fx');if(!fx||RM()||!re
    if(p.star){const r=p.r*2.6;g.beginPath();g.moveTo(p.x,p.y-r);g.quadraticCurveTo(p.x,p.y,p.x+r,p.y);g.quadraticCurveTo(p.x,p.y,p.x,p.y+r);g.quadraticCurveTo(p.x,p.y,p.x-r,p.y);g.quadraticCurveTo(p.x,p.y,p.x,p.y-r);g.fill()}else{g.beginPath();g.arc(p.x,p.y,p.r,0,6.28);g.fill()}});requestAnimationFrame(step)})(t0)}
 function countUp(root){if(RM())return;root.querySelectorAll('.enter [data-cu]').forEach(el=>{const to=+el.dataset.cu;if(!(to>0)||to>999)return;const sc=el.closest('.pscr'),sp=(sc&&sc.querySelector('.splash'))||document.getElementById('intro'),t0=performance.now()+(sp?(sp.classList.contains('quick')?1300:3350):0)+120,d=850;el.textContent='0';
   const step=t=>{const k=Math.max(0,Math.min(1,(t-t0)/d)),e=1-Math.pow(1-k,3);el.textContent=Math.round(to*e);if(k<1&&el.isConnected)requestAnimationFrame(step)};requestAnimationFrame(step)})}
-function afterRender(root){sliders(root);countUp(root);tapRing();
+/* a long row of chips (New Project › Site) keeps two lines; "More" takes the last place and lists them all */
+function clipChips(root){(root||document).querySelectorAll('.chips.clip2').forEach(box=>{const more=box.querySelector('.more');if(!more)return;
+ const kids=[...box.children].filter(c=>c!==more);kids.forEach(c=>c.style.display='');if(!box.offsetParent)return;
+ const tops=[...new Set([...box.children].map(c=>c.offsetTop))].sort((a,b)=>a-b);if(tops.length<3)return;
+ for(let i=kids.length-1;i>=0&&more.offsetTop>tops[1];i--)kids[i].style.display='none'})}
+addEventListener('resize',()=>{clearTimeout(clipChips.t);clipChips.t=setTimeout(()=>clipChips(document),120)});
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>clipChips(document));
+function afterRender(root){sliders(root);countUp(root);tapRing();clipChips(root);
  root.querySelectorAll('.pbody').forEach(b=>{if(b.scrollTop>6)b.closest('.pscr').classList.add('scrolled')});
  Object.values(UI.devs).forEach(d=>{const box=root.querySelector('.dv-'+d.id+' .pscr')||root.querySelector('.dv-'+d.id+' .bw');
   if(d.splash&&d.spT){const el=root.querySelector('.dv-'+d.id+' .splash'),dt=performance.now()-d.spT;if(el&&dt>80&&el.getAnimations)el.getAnimations({subtree:true}).forEach(a=>{try{a.currentTime=(a.currentTime||0)+dt}catch(e){}})}

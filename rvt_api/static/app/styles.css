@@ -361,6 +361,10 @@ button.c:hover:not(:disabled){transform:translateY(-3px) scale(1.06);box-shadow:
 .steps i{width:26px;height:26px;border-radius:99px;border:1.3px solid var(--hair);display:grid;place-items:center;font-style:normal;font-family:var(--fl);font-size:11px;font-weight:700;transition:background .25s,transform .25s var(--spring)}.steps i .i{width:13px;height:13px;stroke-width:2.8}
 .steps .on button{background:var(--pri-s);color:var(--pri-t)}.steps .on i{background:var(--pri);border-color:var(--pri);color:var(--on-pri);transform:scale(1.1)}.steps .past button{color:var(--ink2)}.steps .past i{background:var(--ok-s);border-color:transparent;color:var(--ok)}
 .obb{padding:18px 24px;overflow:auto;flex:1}.obb>*{animation:rise .45s var(--out) both}.obf{display:flex;justify-content:space-between;gap:10px;padding:14px 24px 18px;border-top:1px solid var(--hair2)}
+/* New Project › Site (15 Dec 2026): "Add" a room or zone type; two lines of chips, then "More" */
+.obaddh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:9px}.obaddh .lbl{margin:0}
+.chips.clip2 .chip.more{border:1px dashed var(--pri);background:transparent;color:var(--pri);font-weight:700}.chips.clip2 .chip.more .i{width:13px;height:13px}
+.pklist.etm>.lbl{display:block;margin:14px 2px 6px}.pklist.etm>.lbl:first-child{margin-top:4px}.pklist.etm .rw .box{color:var(--pri)}
 .entlist{display:grid;gap:7px}.entrow{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:8px;align-items:center}.entrow .ib{box-shadow:none}
 .trlist{display:grid;gap:8px}.trrow{display:grid;grid-template-columns:190px minmax(0,220px) auto minmax(0,150px);gap:10px;align-items:center}.trrow .chip{justify-content:flex-start}
 .dgrp{margin-top:14px}.dgh{font-family:var(--fl);font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--pri-t);padding:6px 0;border-bottom:1px solid var(--hair);font-weight:700}
