@@ -1,7 +1,7 @@
-"""Revert app download QR code: one A4 PDF sheet (print, put up at the office or on site) and one PNG card
-(WhatsApp). The code opens the APK directly: no page, no login. The address is STABLE, so a printed code keeps
-working when a new version is uploaded under the same file name (/var/www/revert_download/Revert.apk on the
-server, served by revert_download.conf).
+"""Revert app QR code: one A4 PDF sheet (print, put up at the office or on site) and one PNG card (WhatsApp).
+Since 14 Dec 2026 the app is on Google Play and the code opens its Play Store page. Older sheets carry the old
+download address (https://erp.revert.co.in/download/Revert.apk); revert_download.conf now sends that to the same
+Play page, so they keep working.
 
 usage: /opt/odoo20/odoo20-venv/bin/python tools/ops/app_downloads/qr_sheet.py OUT_DIR VERSION
 """
@@ -24,7 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FE = os.environ.get("FE", "/opt/odoo20/custom/revert_fe")
 LOGO = os.path.join(FE, "app/assets/logo_gold.png")                                # 920x228, gold, transparent
 ICON = os.path.join(FE, "app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png")
-URL = "https://erp.revert.co.in/download/Revert.apk"
+URL = "https://play.google.com/store/apps/details?id=in.co.revert.app"
 DATE = datetime.date.today().strftime("%d %b %Y").lstrip("0")
 
 # design tokens (revert_fe/design/src/styles.css): navy ink, gold, teal, cream
@@ -37,16 +37,15 @@ WHO = [
 ]
 STEPS = [
     "Scan the code with the camera of an Android phone and open the link.",
-    "The download starts. If the phone warns about the file, tap Download anyway.",
-    "Open the downloaded file. If asked, allow Install unknown apps, then tap Install.",
+    "Google Play opens on the Revert Architects app. Tap Install.",
     "Open Revert and sign in (see the box above).",
 ]
 NOTES = [
     "One app for everyone: it shows each person only their own sites, drawings, points and bills.",
     "Agencies see the app in Gujarati, Hindi or English.",
     "Voice notes on a point use the microphone: allow it when the app asks.",
-    "Phone says \"App not installed\"? Uninstall the older Revert app first, then install again.",
-    "Android phones only for now. The same code always gives the latest version.",
+    "Installed Revert earlier from the download link? Uninstall that one first, then install from Google Play.",
+    "Android phones only for now. Google Play keeps the app up to date.",
 ]
 FONT = {k: os.path.join(HERE, "fonts", "PlusJakartaSans-%s.ttf" % w) for k, w in (("R", 400), ("S", 600), ("B", 700), ("X", 800))}
 FONT["M"] = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
@@ -71,11 +70,11 @@ def pdf(path):
     W, H = A4
     M = 40
     c = canvas.Canvas(path, pagesize=A4)
-    c.setTitle("Revert app - download")
+    c.setTitle("Revert app - Google Play")
     c.setAuthor("Revert Architects")
     c.setCreator("Revert Architects")
     c.setProducer("Revert Architects")
-    c.setSubject("Scan to download the Revert app for Android")
+    c.setSubject("Scan to install the Revert app for Android from Google Play")
     c.setKeywords("")
     c.setFillColor(HexColor(CREAM))
     c.rect(0, 0, W, H, stroke=0, fill=1)
@@ -110,7 +109,7 @@ def pdf(path):
     c.drawString(M, H - band - 46, "Get the Revert app")
     c.setFillColor(HexColor(MUTED))
     c.setFont("FR", 11.2)
-    c.drawString(M, H - band - 66, "Scan the code with an Android phone. The app downloads straight away.")
+    c.drawString(M, H - band - 66, "Scan the code with an Android phone. Google Play opens on the Revert app.")
 
     # the card: icon, name, the code
     cw, ch = W - 2 * M, 300
@@ -184,7 +183,7 @@ def pdf(path):
                 c.rect(qx + k * mod, qy + qs - (r + 1) * mod, mod + 0.02, mod + 0.02, stroke=0, fill=1)
     c.setFillColor(HexColor(GOLDINK))
     c.setFont("FX", 11)
-    c.drawCentredString(qx + qs / 2, qy - 34, "Scan to download")
+    c.drawCentredString(qx + qs / 2, qy - 34, "Scan to install")
 
     # who signs in how
     bh = 66
@@ -303,7 +302,7 @@ def png(path):
     d.rounded_rectangle((qx - 24, qy - 24, qx + size + 24, qy + size + 24), 30, fill="white", outline=LINE, width=3)
     im.paste(qi, (qx, qy))
     yy = qy + size + 50
-    t = "Scan to download"
+    t = "Scan to install"
     tf = f("X", 40)
     d.text(((Wd - d.textlength(t, font=tf)) / 2, yy), t, font=tf, fill=GOLDINK)
     t = "Android  ·  version %s" % VERSION

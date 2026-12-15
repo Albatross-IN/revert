@@ -1,4 +1,5 @@
 """Setup › Drawing sets and Setup › Agencies: add, edit and archive (owner's request, 3 Dec 2026).
+New Project › Site: a room or zone type added from the wizard (owner's request, 15 Dec 2026).
 
 Only people ticked "Setup" or "Set up projects" change them (owners have both; a coordinator may be given either).
 Archiving keeps the record: what was done with it stays as it was, it is only no longer offered. An archived drawing
@@ -25,8 +26,8 @@ class RvtDesk(models.AbstractModel):
         user = self.env.user
         if user.sudo().has_group("base.group_system") or {"setup", "projects"} & user.rvt_access():
             return True
-        raise AccessError(self.env._('Changing drawing sets and agencies needs the access "Setup" or "Set up projects". '
-                                     "Ask an owner to tick it."))
+        raise AccessError(self.env._('Changing drawing sets, agencies and room types needs the access "Setup" or '
+                                     '"Set up projects". Ask an owner to tick it.'))
 
     # ---- drawing sets --------------------------------------------------------------------------
     def _op_dtype_save(self, a):
@@ -66,6 +67,42 @@ class RvtDesk(models.AbstractModel):
             raise UserError(self.env._("Choose the drawing."))
         dtype.active = not a.get("on", True)
         return {"id": dtype.id}
+
+    # ---- rooms and zones ---------------------------------------------------------------------
+    def _op_etype_add(self, a):
+        """A room or zone type typed in the wizard's Site step ("Add"), saved for every later project.
+
+        The same name (any case, archived too) is the one already saved. A new type sorts just above "Other room",
+        which stays the last one: a room of a type nobody knows becomes "Other room".
+
+        Added only by the principal consultant, a coordinator or an administrator (an owner, or a system
+        administrator): owner's decision, 15 Dec 2026. Everyone else picks from the saved ones."""
+        user = self.env.user
+        if not (user.sudo().has_group("base.group_system") or {"owner", "principal", "coordinator"} & set(user.rvt_roles())):
+            raise AccessError(self.env._("New rooms and zones are added by the principal consultant, a coordinator or an "
+                                         "administrator. Pick one of the saved ones from More."))
+        Type = self.env["rvt.entity.type"].sudo().with_context(active_test=False)
+        name = " ".join((a.get("name") or "").split())
+        name = name[:1].upper() + name[1:]
+        if not name:
+            raise UserError(self.env._("Type the room's or zone's name."))
+        if len(name) > 60:
+            raise UserError(self.env._("Keep the name under 60 letters."))
+        same = Type.search([("name", "=ilike", name)], limit=1)
+        if same:
+            same.active = True
+            return {"id": same.id, "n": same.name, "new": False}
+        kind = {"any": "other"}.get(a.get("kind"), a.get("kind") or "other")
+        if kind not in dict(Type._fields["site_kind"].selection):
+            kind = "other"
+        other = Type.with_context(active_test=True).search([("is_whole_site", "=", False)], order="sequence desc", limit=1)
+        if "trades" in a:
+            trades = self.env["rvt.trade"].sudo().search([("code", "in", list(a.get("trades") or []))])
+        else:
+            trades = other.trade_ids
+        etype = Type.create({"name": name, "site_kind": kind, "trade_ids": [(6, 0, trades.ids)],
+                             "sequence": (other.sequence - 1) if other else 10})
+        return {"id": etype.id, "n": etype.name, "new": True}
 
     # ---- agencies ------------------------------------------------------------------------------
     def _op_agency_save(self, a):

@@ -85,3 +85,47 @@ class TestDeskSetup(RvtCommon):
         self.op(self.setter, "agency_archive", {"id": made["id"], "on": False})
         self.assertTrue(agency.active)
         self.op(self.owner, "assign", {"project": self.project.id, "trade": "pop", "agency": made["id"]})
+
+    def test_room_types_added_in_the_wizard(self):
+        """15 Dec 2026: "Add" in New Project › Site saves a room or zone type, offered on every later project."""
+        Type = self.env["rvt.entity.type"].with_context(active_test=False)
+        other = self.env.ref("rvt_base.entity_type_other_room")
+        # only the principal consultant, a coordinator or an administrator; a designer is refused even with "Set up projects"
+        self.designer.write({"group_ids": [(4, self.env.ref("rvt_base.group_rvt_acc_projects").id)]})
+        self.assertIn("projects", self.designer.rvt_access())
+        with self.assertRaises(AccessError):
+            self.op(self.designer, "etype_add", {"name": "Terrace", "kind": "home", "trades": ["civ"]})
+        self.assertTrue(self.op(self.principal, "etype_add", {"name": "Principal's cabin", "kind": "office"})["new"])
+        made = self.op(self.setter, "etype_add", {"name": "  walk-in   wardrobe ", "kind": "home", "trades": ["elec", "carp", "nope"]})
+        etype = Type.browse(made["id"])
+        self.assertEqual((made["n"], made["new"], etype.site_kind, sorted(etype.trade_ids.mapped("code"))),
+                         ("Walk-in wardrobe", True, "home", ["carp", "elec"]))
+        # "Other room" stays the last type: a room of a type nobody knows still becomes "Other room"
+        self.assertEqual(etype.sequence, other.sequence - 1)
+        self.assertEqual(self.env["rvt.entity.type"].search([("is_whole_site", "=", False)], order="sequence desc", limit=1), other)
+        # the same name in any case is the one already saved; an archived one comes back
+        again = self.op(self.owner, "etype_add", {"name": "WALK-IN WARDROBE", "kind": "office"})
+        self.assertEqual((again["id"], again["new"], etype.site_kind), (etype.id, False, "home"))
+        etype.active = False
+        self.assertEqual(self.op(self.setter, "etype_add", {"name": "Walk-in wardrobe"})["id"], etype.id)
+        self.assertTrue(etype.active)
+        # no trades sent: those of "Other room"; "any" is every kind of site
+        bare = Type.browse(self.op(self.setter, "etype_add", {"name": "Fire exit lobby", "kind": "any"})["id"])
+        self.assertEqual((bare.site_kind, bare.trade_ids), ("other", other.trade_ids))
+        for bad in ("   ", "x" * 61):
+            with self.assertRaises(UserError):
+                self.op(self.setter, "etype_add", {"name": bad})
+        # in the master lists of the desk and the app, before "Other room"
+        masters = self.Desk.with_user(self.setter).snapshot()["masters"]
+        rows = {e["id"]: e for e in masters["etypes"]}
+        self.assertEqual((rows[etype.id]["n"], rows[etype.id]["kind"], sorted(rows[etype.id]["tr"])), ("Walk-in wardrobe", "home", ["carp", "elec"]))
+        self.assertEqual(rows[bare.id]["kind"], "any")
+        names = [e["n"] for e in masters["etypes"]]
+        self.assertLess(names.index("Walk-in wardrobe"), names.index("Other room"))
+        # a room of that type at onboarding is of that type
+        result = self.op(self.setter, "onboard", {
+            "pid": "", "name": "Patel Villa", "kind": "home", "billedTo": "client", "principal": "s%s" % self.principal.id,
+            "designers": [], "coords": [], "ents": [{"u": 1, "n": "Walk-in wardrobe", "ty": "Walk-in wardrobe", "id": ""}],
+            "tr": {"elec": {"on": True, "ag": "a%s" % self.ag_elec.id, "by": 7}}, "ticks": [["1", "elec"]]})
+        project = self.env["project.project"].browse(result["pid"])
+        self.assertEqual(project.rvt_entity_ids.rvt_entity_type_id, etype)
