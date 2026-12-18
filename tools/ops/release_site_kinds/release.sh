@@ -15,8 +15,15 @@ ADDONS=/opt/erp/addons/revert
 MODULES=(rvt_base rvt_project rvt_desk rvt_api)
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 KEEP=/opt/erp/releases/revert/site_kinds_20261218
-ODOO=(sudo -u erp /opt/erp/venv/bin/python /opt/erp/odoo20/odoo/odoo-bin -c /etc/erp/odoo20.conf -d "$DB")
+MAINLOG=/var/log/erp/odoo20.log
 sql() { sudo -u erp psql -d "$DB" -XAtc "$1"; }
+# upgrade_log PID OFFSET: the main log's lines written since OFFSET by process PID, with the continuation lines of a
+# traceback under them. A log rotated during the run (smaller than OFFSET) is read from its start.
+upgrade_log() {
+    local from=$(( $2 + 1 ))
+    [ "$(stat -c %s "$MAINLOG")" -lt "$2" ] && from=1
+    tail -c +"$from" "$MAINLOG" | awk -v p="$1" '/^[0-9]{4}-[0-9]{2}-[0-9]{2} / {mine = ($3 == p)} mine'
+}
 say() { printf '\n== %s\n' "$*"; }
 
 if [ "${1:-}" = "--back" ]; then
@@ -61,10 +68,19 @@ cp "$HERE/REVISION" "$ADDONS/REVISION"
 chown -R erp:erp "$ADDONS"
 
 say "5. Upgrade the four modules"
-"${ODOO[@]}" -u rvt_base,rvt_project,rvt_desk,rvt_api --stop-after-init --no-http 2>&1 \
-    | tee "$KEEP/upgrade.log" | grep -E "ERROR|CRITICAL|Modules loaded" || true
-if grep -qE " (ERROR|CRITICAL) " "$KEEP/upgrade.log"; then
-    echo "The upgrade logged errors (see $KEEP/upgrade.log). Nothing restarted. Run: bash release.sh --back" >&2
+# odoo20.conf sets logfile=, so odoo-bin writes to the service's main log, not to the terminal. The running service
+# writes there too: keep only the lines of this run's process (and the traceback lines under them).
+before=$(stat -c %s "$MAINLOG")
+status=0
+sudo -u erp bash -c 'echo "PID $$"; exec "$@"' _ /opt/erp/venv/bin/python /opt/erp/odoo20/odoo/odoo-bin \
+    -c /etc/erp/odoo20.conf -d "$DB" -u rvt_base,rvt_project,rvt_desk,rvt_api --stop-after-init --no-http \
+    > "$KEEP/upgrade.out" 2>&1 || status=$?
+pid=$(sed -n 's/^PID //p' "$KEEP/upgrade.out" | head -1)
+upgrade_log "$pid" "$before" > "$KEEP/upgrade.log"
+grep -E " (ERROR|CRITICAL) |Modules loaded|Registry loaded" "$KEEP/upgrade.log" | cut -c1-200 || true
+if [ "$status" != 0 ] || grep -qE " (ERROR|CRITICAL) " "$KEEP/upgrade.log" || ! grep -q "Modules loaded" "$KEEP/upgrade.log"; then
+    echo "The upgrade failed or logged errors (exit $status; see $KEEP/upgrade.log and upgrade.out). Nothing restarted." >&2
+    echo "Run: bash release.sh --back" >&2
     exit 1
 fi
 
