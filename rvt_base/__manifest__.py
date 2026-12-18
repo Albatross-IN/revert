@@ -1,6 +1,6 @@
 {
     "name": "Revert — Roles and master lists",
-    "summary": "Roles, trades, entity types, site presets, standard drawing sets and settings",
+    "summary": "Roles, trades, types of site, entity types, site presets, standard drawing sets and settings",
     "description": """
 Release 1 foundation (docs/implementation_plan_r1.md, phase P1).
 
@@ -9,7 +9,7 @@ onboarding reads (trades, entity types with their usual trades, site
 presets, standard drawing sets); the agency mark on contacts; and the
 settings the project picture and the release flow depend on.
 """,
-    "version": "20.0.1.6.1",
+    "version": "20.0.1.7.0",
     "category": "Services/Project",
     "license": "LGPL-3",
     "author": "Albatross",
@@ -23,6 +23,7 @@ settings the project picture and the release flow depend on.
         "data/rvt_trade_data.xml",
         "data/rvt_trade_usual.xml",
         "data/rvt_trade_phase_data.xml",
+        "data/rvt_site_kind_data.xml",
         "data/rvt_entity_type_data.xml",
         "data/rvt_site_preset_data.xml",
         "data/rvt_drawing_type_data.xml",

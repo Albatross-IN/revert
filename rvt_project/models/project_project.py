@@ -117,6 +117,12 @@ class ProjectProject(models.Model):
             "usual_trade_ids": self.env["rvt.trade"].search([("is_usual", "=", True)]).ids,
         }
 
+    def _rvt_site_art(self):
+        """The building drawn on this project's card in the app: a type added by the office (School…) is drawn as
+        the picture chosen for it; the built-in ones as before."""
+        self.ensure_one()
+        return self.env["rvt.site.kind"]._rvt_art(self.sudo().rvt_site_kind or "home")
+
     def rvt_onboard_state(self):
         """The present configuration of a project, in the shape ``rvt_onboard`` takes,
         so that "Project configuration" opens on what is there."""
@@ -237,6 +243,9 @@ class ProjectProject(models.Model):
         if not (project and project.rvt_principal_id) and "rvt_principal_id" not in out:
             principal = principals.filtered(lambda u: "principal" in u.rvt_roles())[:1] or principals[:1]
             out["rvt_principal_id"] = principal.id
+        if out.get("rvt_site_kind"):
+            # a type of site the list does not know (or no longer has) is "Any site"
+            out["rvt_site_kind"] = self.env["rvt.site.kind"]._rvt_valid(out["rvt_site_kind"])
         if not project:
             out.setdefault("rvt_site_kind", "home")
         out.update(self._rvt_onboard_client_vals(vals, project))

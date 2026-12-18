@@ -236,6 +236,22 @@ const A={
   if(!same)OP.etAdd({n,kind:f.et_k||'any',tr:(f.et_tr||[]).slice()});
   const name=same?same.n:n;f.et_n='';dev.sheet=(dev.sheet&&dev.sheet.back)||null;if(dev.ob)A.obadd(name,el,dev);
   toast(same?`${name} is already saved. Added to this project.`:`${name} saved for every project and added to this one.`)},
+ /* types of site (18 Dec 2026): New Project › Project "Add" and Setup › Site types; New Project › Site "Save this list as a preset" */
+ kindnew(v,el,dev){if(!canRoomTypes())return toast('New types of site are added by the principal consultant, a coordinator or an administrator.','wait');
+  Object.assign(dev.f,{kd_n:'',kd_art:'office'});UI.focus=dev.id+'_kd_n';openSheet(dev,'kindedit',{id:'',ob:v==='ob'&&!!dev.ob})},
+ kindedit(v,el,dev){const k=kindOf(v);if(!k||!canRoomTypes())return;Object.assign(dev.f,{kd_n:k.n,kd_art:k.art});openSheet(dev,'kindedit',{id:k.id})},
+ dokindsave(v,el,dev){const f=dev.f,n=etName(f.kd_n),ob=dev.sheet&&dev.sheet.ob;if(!n)return toast('Type the name, e.g. School.','wait');if(n.length>40)return toast('Keep the name under 40 letters.','wait');
+  const same=KINDS.find(k=>k.n.toLowerCase()===n.toLowerCase()&&k.id!==v);
+  if(v){if(same)return toast(`${same.n} is already a type of site.`,'wait');OP.kindSave({id:v,n,art:f.kd_art||''});dev.sheet=null;return toast(`${n} saved. Projects of this type keep it.`)}
+  const k=OP.kindAdd({n,art:f.kd_art||'office'});dev.sheet=null;if(ob&&dev.ob)dev.ob.kind=k.id;
+  toast(same?`${same.n} is already saved.${ob?' Chosen for this project.':''}`:`${n} saved for every project${ob?' and chosen for this one':''}.`)},
+ kindarch(v,el,dev){const [id,on]=v.split('|'),k=kindOf(id);if(!k||!canRoomTypes())return;if(k.sys)return toast(`${k.n} is built in and stays.`,'wait');OP.kindArch(id,on==='1');
+  toast(on==='1'?`${k.n} archived. It is no longer offered; ${plural(k.np,'project')} keep it.`:`${k.n} restored. It is offered again.`)},
+ presetsave(v,el,dev){if(!canRoomTypes()||!dev.ob)return;if(!presetRows(dev.ob).length)return toast('Add the rooms and zones first.','wait');
+  const nm=kindName(dev.ob.kind);dev.f.ps_n=PRESETS.some(p=>p.n.toLowerCase()===nm.toLowerCase())?'':nm;UI.focus=dev.id+'_ps_n';openSheet(dev,'presetsave')},
+ dopresetsave(v,el,dev){const ob=dev.ob,n=String(dev.f.ps_n||'').trim().replace(/\s+/g,' ');if(!ob)return;if(!n)return toast('Give the preset a name, e.g. School, 12 classrooms.','wait');if(n.length>60)return toast('Keep the name under 60 letters.','wait');
+  const same=PRESETS.find(p=>p.n.toLowerCase()===n.toLowerCase());OP.presetSave({n,kind:ob.kind,e:presetRows(ob),rooms:ob.ents.map(e=>[e.n,ETX[e.ty]?e.ty:'Other room'])});
+  ob.preset=same?same.n:n;dev.sheet=null;toast(same?`${same.n}: its list is replaced by this one.`:`${n} saved. It is offered on the next ${kindName(ob.kind)} project.`)},
  doaddagency(v,el,dev){const f=dev.f;if(!(f.na_n||'').trim()||!f.na_t)return toast('Give the firm’s name and its trade.','wait');const g={id:'a'+(DB.agencies.length+1),n:f.na_n.trim(),tr:[f.na_t],lang:f.na_l||'gu',people:[{n:f.na_p||'Owner',ph:f.na_ph||'—'}]},back=dev.sheet&&dev.sheet.back;DB.agencies.push(g);f.na_n=f.na_p=f.na_ph='';dev.sheet=back||null;if(back&&back.k==='assign')f.a_ag=g.id;toast(back?'Agency added. Save to give it this trade.':'Agency added.')},
  /* agency and client apps */
  silang(v,el,dev){UI.lang[dev.id]=v;dev.si.step='phone';dev.f.si_ph=dev.id==='agency'?agOf(UI.agency).people[0].ph:pOf(UI.clientPid).client.contacts[0].ph},

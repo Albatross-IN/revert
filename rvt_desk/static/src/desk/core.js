@@ -61,6 +61,16 @@ const can=k=>accOf(me()).includes(k);
 const canMasters=()=>can('setup')||can('projects');
 /* a new room or zone type (New Project › Site): the principal consultant, a coordinator or an administrator (15 Dec 2026) */
 const canRoomTypes=()=>{const u=me();return !!(u&&['owner','principal','coordinator'].some(r=>has(u,r)))||!!DB.admin};
+/* types of site (18 Dec 2026): a list the office keeps. "other" is "Any site"; a room type of any site says "any".
+   Archived ones stay for the names on earlier projects; only the others are offered (and the one a project already has). */
+const kindOf=id=>KINDS.find(k=>k.id===(id==='any'?'other':id));
+const kindName=id=>{const k=kindOf(id);return k?k.n:(id||'')};
+const kindsOffered=cur=>KINDS.filter(k=>!k.arch||k.id===cur);
+const etKinds=all=>KINDS.filter(k=>all||!k.arch).map(k=>[k.id==='other'?'any':k.id,k.n]);
+const KART=[['home','House'],['office','Office block'],['clinic','Clinic']];
+/* a preset made from a room list: one line per room type, counted; Bedroom 2 and Bedroom 3 are numbered from 2 */
+function presetRows(ob){const g=[];ob.ents.forEach(e=>{if(e.ty==='Whole site')return;const ty=ETX[e.ty]?e.ty:'Other room';let r=g.find(x=>x[0]===ty);if(!r){r=[ty,0,[]];g.push(r)}
+ r[1]++;const m=/\s(\d+)$/.exec(String(e.n||'').trim());r[2].push(m?+m[1]:null)});return g.map(([t,c,ns])=>[t,c,c>1&&ns.every(n=>n)?Math.min(...ns):1])}
 /* the greeting follows the clock: morning till 12, afternoon till 5 pm, then evening */
 const greet=()=>{const h=new Date().getHours();return h<12?'Good morning':h<17?'Good afternoon':'Good evening'};
 const canStorage=()=>{const u=me();return !!(u&&(has(u,'owner')||has(u,'principal')))||!!DB.admin};
@@ -233,6 +243,13 @@ const OP={
  agArch(id,on){const g=agOf(id);if(g)g.arch=!!on;return g},
  /* New Project › Site (15 Dec 2026): a room or zone type, saved for every later project; it sorts just above "Other room" */
  etAdd(o){const t={n:o.n,kind:o.kind||'any',tr:(o.tr||[]).slice(),own:true},i=ETYPES.findIndex(x=>x.n==='Other room');ETYPES.splice(i<0?ETYPES.length:i,0,t);ETX[t.n]=t;return t},
+ /* types of site (18 Dec 2026): the same name is the one already saved, brought back if archived; a new one sorts before "Any site" */
+ kindAdd(o){let k=KINDS.find(x=>x.n.toLowerCase()===o.n.toLowerCase());if(k){k.arch=false;return k}
+  k={id:'kt'+Date.now().toString(36),n:o.n,art:o.art||'office',sys:false,arch:false,np:0,ne:0,nps:0};const i=KINDS.findIndex(x=>x.id==='other');KINDS.splice(i<0?KINDS.length:i,0,k);return k},
+ kindSave(o){const k=kindOf(o.id);if(k)Object.assign(k,{n:o.n,art:o.art||k.art});return k},
+ kindArch(id,on){const k=kindOf(id);if(k)k.arch=!!on;return k},
+ presetSave(o){let p=PRESETS.find(x=>x.n.toLowerCase()===o.n.toLowerCase());if(!p){p={id:'ps'+Date.now().toString(36),n:o.n};const i=PRESETS.findIndex(x=>x.n==='Empty');PRESETS.splice(i<0?PRESETS.length:i,0,p)}
+  Object.assign(p,{kind:o.kind,e:o.e.map(r=>r.slice())});return p},
  addPhase(t,n){const ph={id:'ph'+Date.now().toString(36),n};(PH[t]=PH[t]||[]).push(ph);return ph},
  delPhase(t,id){PH[t]=(PH[t]||[]).filter(x=>String(x.id)!==String(id));if(!PH[t].length)delete PH[t]},
  /* a finished site leaves the lists; it can be opened again */

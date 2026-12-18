@@ -1,4 +1,7 @@
+import re
+
 from odoo import api, fields, models
+from odoo.exceptions import UserError
 
 from .rvt_entity_type import SITE_KINDS
 
@@ -31,6 +34,57 @@ class RvtSitePreset(models.Model):
         if whole:
             out.append({"name": whole.name, "entity_type_id": whole.id, "trade_ids": whole.trade_ids.ids})
         return out
+
+
+    @api.model
+    def _rvt_save_from_rooms(self, name, kind, rooms):
+        """New Project › Site › "Save as a preset" (owner's choice, 18 Dec 2026): the room list of the project in
+        hand becomes a preset for later projects of its type.
+
+        ``rooms`` is the list in order, ``[room name, room type name]``. Rooms of one type become one line, counted;
+        "Bedroom 2" and "Bedroom 3" make a line numbered from 2. "Whole site" is left out: onboarding adds it to every
+        project. A room whose type is unknown is "Other room". The same name (any case, archived too) is the preset
+        already saved: its list is replaced, and it is brought back if archived."""
+        Preset = self.sudo().with_context(active_test=False)
+        Type = self.env["rvt.entity.type"].sudo().with_context(active_test=False)
+        name = " ".join((name or "").split())
+        if not name:
+            raise UserError(self.env._("Give the preset a name, e.g. School, 12 classrooms."))
+        if len(name) > 60:
+            raise UserError(self.env._("Keep the preset's name under 60 letters."))
+        kind = self.env["rvt.site.kind"]._rvt_valid(kind)
+        other = Type.search([("name", "=", "Other room")], limit=1)
+        groups = {}
+        for room, type_name in rooms or []:
+            etype = Type.search([("name", "=", type_name)], limit=1) if type_name else Type
+            etype = etype or other
+            if not etype or etype.is_whole_site:
+                continue
+            group = groups.setdefault(etype.id, {"type": etype, "numbers": []})
+            match = re.search(r"\s(\d+)$", (room or "").strip())
+            group["numbers"].append(int(match.group(1)) if match else None)
+        if not groups:
+            raise UserError(self.env._("Add the rooms and zones first: a preset is made from them."))
+        lines = []
+        for i, group in enumerate(groups.values()):
+            numbers = group["numbers"]
+            count = len(numbers)
+            start = min(numbers) if count > 1 and all(numbers) else 1
+            lines.append((0, 0, {"entity_type_id": group["type"].id, "count": count, "number_from": start,
+                                 "sequence": (i + 1) * 10}))
+        preset = Preset.search([("name", "=ilike", name)], limit=1)
+        vals = {"site_kind": kind, "active": True, "line_ids": [(5, 0, 0)] + lines}
+        if preset:
+            preset.write(vals)
+            return preset, False
+        last = Preset.search([], order="sequence desc", limit=1)
+        empty = Preset.search([("line_ids", "=", False)], order="sequence desc", limit=1)
+        seq = (last.sequence or 0) + 10
+        if empty and empty == last:
+            # "Empty" stays the last chip
+            seq = empty.sequence
+            empty.sequence = seq + 10
+        return Preset.create(dict(vals, name=name, sequence=seq)), True
 
 
 class RvtSitePresetLine(models.Model):

@@ -129,3 +129,94 @@ class TestDeskSetup(RvtCommon):
             "tr": {"elec": {"on": True, "ag": "a%s" % self.ag_elec.id, "by": 7}}, "ticks": [["1", "elec"]]})
         project = self.env["project.project"].browse(result["pid"])
         self.assertEqual(project.rvt_entity_ids.rvt_entity_type_id, etype)
+
+    def test_types_of_site(self):
+        """18 Dec 2026: a type of site (School) added from New Project or Setup › Site types; same people as for rooms."""
+        Kind = self.env["rvt.site.kind"].with_context(active_test=False)
+        self.designer.write({"group_ids": [(4, self.env.ref("rvt_base.group_rvt_acc_projects").id)]})
+        for name, args in (("kind_add", {"name": "School"}), ("kind_save", {"id": "home", "name": "House"}),
+                           ("kind_archive", {"id": "home"}), ("preset_save", {"name": "X", "rooms": [["Kitchen", "Kitchen"]]})):
+            with self.assertRaises(AccessError, msg=name):
+                self.op(self.designer, name, args)
+        made = self.op(self.setter, "kind_add", {"name": "  school ", "art": "clinic"})
+        school = Kind.search([("code", "=", made["id"])])
+        self.assertEqual((made["id"], made["n"], made["new"], school.art, school.is_system), ("school", "School", True, "clinic", False))
+        # the same name in any case is the saved one; a second "School" never makes school_2
+        self.assertEqual(self.op(self.principal, "kind_add", {"name": "SCHOOL"}), {"id": "school", "n": "School", "new": False})
+        # "any" and the built-in codes are never given to a new type
+        self.assertEqual(self.op(self.owner, "kind_add", {"name": "Any"})["id"], "site_any")
+        # sorted after the others and before "Any site"
+        codes = [k["id"] for k in self.Desk.with_user(self.setter).snapshot()["masters"]["kinds"]]
+        self.assertEqual(codes[-1], "other")
+        self.assertLess(codes.index("clinic"), codes.index("school"))
+        for bad in ("  ", "x" * 41):
+            with self.assertRaises(UserError):
+                self.op(self.setter, "kind_add", {"name": bad})
+        # rename and picture; the code stays
+        self.op(self.setter, "kind_save", {"id": "school", "name": "School / college", "art": "office"})
+        self.assertEqual((school.name, school.art, school.code), ("School / college", "office", "school"))
+        with self.assertRaises(UserError):
+            self.op(self.setter, "kind_save", {"id": "school", "name": "home"})
+        with self.assertRaises(UserError):
+            school.write({"code": "college"})
+        # a room type of the new type, and a project of it
+        etype = self.env["rvt.entity.type"].browse(self.op(self.setter, "etype_add", {"name": "Classroom", "kind": "school", "trades": ["elec"]})["id"])
+        self.assertEqual(etype.site_kind, "school")
+        result = self.op(self.setter, "onboard", {
+            "pid": "", "name": "DPS Bopal", "kind": "school", "billedTo": "client", "principal": "s%s" % self.principal.id,
+            "designers": [], "coords": [], "ents": [{"u": 1, "n": "Classroom 1", "ty": "Classroom", "id": ""}],
+            "tr": {"elec": {"on": True, "ag": "a%s" % self.ag_elec.id, "by": 7}}, "ticks": [["1", "elec"]]})
+        project = self.env["project.project"].browse(result["pid"])
+        self.assertEqual(project.rvt_site_kind, "school")
+        # the app draws the chosen picture; the built-in ones as before
+        self.assertEqual((project._rvt_site_art(), self.project._rvt_site_art()), ("office", "home"))
+        kinds = {k["id"]: k for k in self.Desk.with_user(self.setter).snapshot()["masters"]["kinds"]}
+        self.assertEqual((kinds["school"]["np"], kinds["school"]["ne"], kinds["school"]["arch"]), (1, 1, False))
+        # an unknown type sent by a screen is "Any site"
+        self.env["project.project"].with_user(self.owner).rvt_onboard({"project_id": project.id, "site_kind": "nope"})
+        self.assertEqual(project.rvt_site_kind, "other")
+        project.rvt_site_kind = "school"
+        # archived: no longer offered, the project and the room keep it, and its name still shows
+        self.op(self.setter, "kind_archive", {"id": "school", "on": True})
+        self.assertFalse(school.active)
+        self.assertEqual((project.rvt_site_kind, etype.site_kind), ("school", "school"))
+        self.assertEqual(dict(project._fields["rvt_site_kind"]._description_selection(self.env))["school"], "School / college")
+        kinds = {k["id"]: k for k in self.Desk.with_user(self.setter).snapshot()["masters"]["kinds"]}
+        self.assertTrue(kinds["school"]["arch"])
+        self.op(self.setter, "kind_archive", {"id": "school", "on": False})
+        self.assertTrue(school.active)
+        # built-in ones: never archived, never deleted; a used one is archived, not deleted
+        for code in ("home", "other"):
+            with self.assertRaises(UserError):
+                self.op(self.owner, "kind_archive", {"id": code, "on": True})
+        with self.assertRaises(UserError):
+            self.env.ref("rvt_base.site_kind_home").unlink()
+        with self.assertRaises(UserError):
+            school.unlink()
+        Kind.search([("code", "=", "site_any")]).unlink()
+
+    def test_preset_from_the_room_list(self):
+        """18 Dec 2026: New Project › Site › Save as a preset: the room list, counted by type, for later projects."""
+        Preset = self.env["rvt.site.preset"].with_context(active_test=False)
+        self.op(self.setter, "kind_add", {"name": "School"})
+        self.op(self.setter, "etype_add", {"name": "Classroom", "kind": "school"})
+        rooms = [["Classroom 3", "Classroom"], ["Classroom 4", "Classroom"], ["Staff room", "Unknown type"],
+                 ["Toilet", "Toilet"], ["Whole site", "Whole site"]]
+        made = self.op(self.setter, "preset_save", {"name": "School, small", "kind": "school", "rooms": rooms})
+        preset = Preset.browse(made["id"])
+        self.assertTrue(made["new"])
+        self.assertEqual(preset.site_kind, "school")
+        self.assertEqual([(l.entity_type_id.name, l.count, l.number_from) for l in preset.line_ids],
+                         [("Classroom", 2, 3), ("Other room", 1, 1), ("Toilet", 1, 1)])
+        # it proposes what was saved, with "Whole site" last
+        self.assertEqual([e["name"] for e in preset.rvt_entities()], ["Classroom 3", "Classroom 4", "Other room", "Toilet", "Whole site"])
+        # "Empty" stays the last chip
+        self.assertEqual(Preset.search([], order="sequence desc, id desc", limit=1), self.env.ref("rvt_base.preset_empty"))
+        # the same name replaces its list
+        again = self.op(self.setter, "preset_save", {"name": "school, SMALL", "kind": "school", "rooms": [["Classroom", "Classroom"]]})
+        self.assertEqual((again["id"], again["new"], preset.line_ids.mapped("count")), (preset.id, False, [1]))
+        for bad in ({"name": " ", "rooms": rooms}, {"name": "Nothing", "rooms": [["Whole site", "Whole site"]]}):
+            with self.assertRaises(UserError):
+                self.op(self.setter, "preset_save", dict(bad, kind="school"))
+        presets = {p["n"]: p for p in self.Desk.with_user(self.setter).snapshot()["masters"]["presets"]}
+        self.assertEqual((presets["School, small"]["kind"], presets["School, small"]["e"]), ("school", [["Classroom", 1, 1]]))

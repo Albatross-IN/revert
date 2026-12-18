@@ -102,6 +102,8 @@ class RvtDesk(models.AbstractModel):
                 "tr": e.trade_ids.mapped("code"), "whole": e.is_whole_site,
             } for e in etypes],
             "extras": etypes.filtered("is_extra").mapped("name"),
+            # types of site (18 Dec 2026): archived ones too, for the names on earlier projects; only the others are offered
+            "kinds": self._kinds_out(),
             "presets": [{
                 "id": p.id, "n": p.name, "kind": p.site_kind,
                 "e": [[l.entity_type_id.name, l.count, l.number_from] for l in p.line_ids],
@@ -422,6 +424,21 @@ class RvtDesk(models.AbstractModel):
         else:
             self.env["rvt.project.trade"].create(dict(vals, project_id=project.id, trade_id=trade.id))
         return {}
+
+    @api.model
+    def _kinds_out(self):
+        env = self.env
+        kinds = env["rvt.site.kind"].sudo().with_context(active_test=False).search([])
+
+        def counts(model, field):
+            rows = env[model].sudo()._read_group([(field, "!=", False)], [field], ["__count"])
+            return dict(rows)
+        projects, rooms, presets = (counts("project.project", "rvt_site_kind"), counts("rvt.entity.type", "site_kind"),
+                                    counts("rvt.site.preset", "site_kind"))
+        return [{
+            "id": k.code, "n": k.name, "art": k.art, "sys": k.is_system, "arch": not k.active,
+            "np": projects.get(k.code, 0), "ne": rooms.get(k.code, 0), "nps": presets.get(k.code, 0),
+        } for k in kinds]
 
     def _onboard_vals(self, a):
         """The wizard's state in the shape rvt_onboard takes."""

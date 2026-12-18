@@ -128,6 +128,17 @@ Written questionnaire answers: none yet (expected back as an md file). Copy answ
 - P1 `rvt_base`, P2 `rvt_project`, P3 `rvt_desk`, P4 `rvt_drawing`, P5 `rvt_mom`, P6 `rvt_notify` and P7 `rvt_api` done (the earlier MOM is moved on the dev copy; its screens are still on). Local test logins on the dev copy (never on production): `meera` (coordinator), plus local passwords on two existing users for browser checks.
 
 ### Traps found while building Release 1
+- **The desk screens are edited here (18 Dec 2026).** The owner decided `revert_fe` is no longer maintained: the desk's
+  `rvt_desk/static/src/desk/*.js` and `.css` are the source now. Do NOT run `rvt_desk/tools/sync_from_preview.py` or
+  `rvt_api/tools/sync_app.py`: they copy the old preview over these files and undo every change made since. The client
+  link's `rvt_api/static/app/app.js` is a separate copy; it only draws a project's card from `kind` (the API sends the
+  picture), so a change to the staff screens does not need it.
+- **Types of site are records (18 Dec 2026).** `rvt.site.kind`; the selection fields take their options from it through
+  a function, so Odoo no longer validates their values: check a code sent by a screen with `rvt.site.kind._rvt_valid()`.
+  `_description_selection` lists archived types too (names on old projects); offer `KINDS.filter(k=>!k.arch)` on screens.
+  Never test `x in dict(field.selection)` on these fields: `selection` is a function.
+- **Tests on a fresh production restore (18 Dec 2026)** fail six assertions that count prod data: 19 trades (prod has 21),
+  the designer's menu roots, the unknown phone "90000 00001", the login page with several databases. Not regressions.
 - Odoo 20: an `ir.actions.act_window` has no `target="inline"` any more (current / new / fullscreen / main).
 - A `.po` file must not repeat a `msgid`: when two records share a source word ("AC" as name and as short name), list both `#:` references on one entry.
 - Boolean settings that default to on: `set_bool(key, False)` stores "False", so `get_bool(key, True)` reads the choice back correctly; read them through `rvt.config` only.

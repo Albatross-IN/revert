@@ -2,6 +2,7 @@ from . import rvt_config
 from . import rvt_notify
 from . import rvt_live
 from . import rvt_trade
+from . import rvt_site_kind
 from . import rvt_entity_type
 from . import rvt_site_preset
 from . import rvt_drawing_type

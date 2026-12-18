@@ -63,7 +63,7 @@ class RvtApi(models.AbstractModel):
             count = lambda state: len(mine.filtered(lambda l: l.rvt_work_state == state))
             sites.append({
                 "id": p.id, "name": p.name, "area": p.rvt_site_area or "", "label": p.rvt_site_label or "",
-                "kind": p.rvt_site_kind or "home",
+                "kind": p._rvt_site_art(),
                 "lines": [{
                     "id": l.id, "area": l.sudo().parent_id.name, "t": l.sudo().rvt_trade_id.code,
                     "st": STATE_OUT.get(l.rvt_work_state, "ns"),
@@ -125,7 +125,7 @@ class RvtApi(models.AbstractModel):
             done = len(lines.filtered(lambda l: l.rvt_work_state == "done"))
             out.append({
                 "id": p.id, "name": p.name, "label": p.rvt_site_label or "", "area": p.rvt_site_area or "",
-                "kind": p.rvt_site_kind or "home", "share": round(done / len(lines), 3) if lines else 0,
+                "kind": p._rvt_site_art(), "share": round(done / len(lines), 3) if lines else 0,
                 "waiting": waiting, "drawings": rows,
             })
         return {"today": iso(today), "name": me.name, "projects": out}
@@ -207,7 +207,7 @@ class RvtApi(models.AbstractModel):
             mine = lines.filtered(lambda l: l.project_id == project).sudo()
             rooms = mine.parent_id.sorted(lambda t: (t.rvt_entity_type_id.is_whole_site, t.sequence, t.id))
             data["projects"].append({
-                "id": p.id, "name": p.name, "kind": p.rvt_site_kind or "home", "label": p.rvt_site_label or "",
+                "id": p.id, "name": p.name, "kind": p._rvt_site_art(), "label": p.rvt_site_label or "",
                 "area": p.rvt_site_area or "", "address": p.rvt_site_address or "",
                 "client": {"id": False, "n": "", "contacts": []}, "billedTo": "client",
                 "principal": None, "designers": [], "coords": [], "onb": False, "onbOn": None, "visitNo": 0,
@@ -248,7 +248,7 @@ class RvtApi(models.AbstractModel):
             p = project.sudo()
             others = p.rvt_client_contact_ids - me
             data["projects"].append({
-                "id": p.id, "name": p.name, "kind": p.rvt_site_kind or "home", "label": p.rvt_site_label or "",
+                "id": p.id, "name": p.name, "kind": p._rvt_site_art(), "label": p.rvt_site_label or "",
                 "area": p.rvt_site_area or "", "address": p.rvt_site_address or "",
                 "client": {"id": p.rvt_client_id.id, "n": p.rvt_client_id.name or me.name,
                            "contacts": [{"id": c.id, "n": c.name, "ph": c.phone or "", "inv": True} for c in (me | others)]},

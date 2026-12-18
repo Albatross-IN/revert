@@ -1,11 +1,9 @@
 from odoo import fields, models
 
-SITE_KINDS = [
-    ("home", "Home"),
-    ("office", "Office"),
-    ("clinic", "Clinic / hospital"),
-    ("other", "Any site"),
-]
+from .rvt_site_kind import site_kinds
+
+# the options of every "type of site" field: read from rvt.site.kind (18 Dec 2026), no longer a fixed list
+SITE_KINDS = site_kinds
 
 
 class RvtEntityType(models.Model):

@@ -1,5 +1,7 @@
 """Setup › Drawing sets and Setup › Agencies: add, edit and archive (owner's request, 3 Dec 2026).
 New Project › Site: a room or zone type added from the wizard (owner's request, 15 Dec 2026).
+New Project › Project and Setup › Site types: a type of site (School…) added, renamed or archived; New Project › Site:
+the room list saved as a preset (owner's request, 18 Dec 2026). Same people as for room types.
 
 Only people ticked "Setup" or "Set up projects" change them (owners have both; a coordinator may be given either).
 Archiving keeps the record: what was done with it stays as it was, it is only no longer offered. An archived drawing
@@ -68,6 +70,64 @@ class RvtDesk(models.AbstractModel):
         dtype.active = not a.get("on", True)
         return {"id": dtype.id}
 
+    @api.model
+    def _check_room_types(self, message=None):
+        """Room types, types of site and presets made from a room list: the principal consultant, a coordinator or an
+        administrator (an owner, or a system administrator). Owner's decisions, 15 and 18 Dec 2026."""
+        user = self.env.user
+        if user.sudo().has_group("base.group_system") or {"owner", "principal", "coordinator"} & set(user.rvt_roles()):
+            return True
+        raise AccessError(message or self.env._("Types of site and presets are added by the principal consultant, a "
+                                                "coordinator or an administrator."))
+
+    # ---- types of site (18 Dec 2026) -----------------------------------------------------------
+    def _op_kind_add(self, a):
+        """A type of site typed in New Project (step 1) or Setup › Site types: saved for every later project.
+        The same name (any case, archived too) is the one already saved. Answers with its code."""
+        self._check_room_types()
+        kind, new = self.env["rvt.site.kind"]._rvt_add(a.get("name"), a.get("art"))
+        return {"id": kind.code, "n": kind.name, "new": new}
+
+    def _op_kind_save(self, a):
+        """Rename a type of site, or give it another picture. Its code, on the projects, stays."""
+        self._check_room_types()
+        Kind = self.env["rvt.site.kind"].sudo().with_context(active_test=False)
+        kind = Kind.search([("code", "=", a.get("id") or "")], limit=1)
+        if not kind:
+            raise UserError(self.env._("That type of site is not there any more. Reload the page."))
+        name = " ".join((a.get("name") or "").split())
+        name = name[:1].upper() + name[1:]
+        if not name:
+            raise UserError(self.env._("Type the name of the type of site."))
+        if len(name) > 40:
+            raise UserError(self.env._("Keep the name under 40 letters."))
+        same = Kind.search([("name", "=ilike", name), ("id", "!=", kind.id)], limit=1)
+        if same:
+            raise UserError(self.env._("%s is already a type of site.", same.name))
+        vals = {"name": name}
+        if a.get("art"):
+            vals["art"] = a["art"]
+        kind.write(vals)
+        return {"id": kind.code}
+
+    def _op_kind_archive(self, a):
+        """No longer offered (on), or offered again (off). Projects, rooms and presets of the type keep it."""
+        self._check_room_types()
+        kind = self.env["rvt.site.kind"].sudo().with_context(active_test=False).search(
+            [("code", "=", a.get("id") or "")], limit=1)
+        if not kind:
+            raise UserError(self.env._("That type of site is not there any more. Reload the page."))
+        kind.active = not a.get("on", True)
+        return {"id": kind.code}
+
+    def _op_preset_save(self, a):
+        """New Project › Site › Save as a preset: the project's room list, kept for later projects of its type."""
+        self._check_room_types(self.env._("Presets are saved by the principal consultant, a coordinator or an "
+                                          "administrator."))
+        rooms = [[str(r[0] or ""), str(r[1] or "")] for r in (a.get("rooms") or []) if isinstance(r, (list, tuple)) and len(r) == 2]
+        preset, new = self.env["rvt.site.preset"]._rvt_save_from_rooms(a.get("name"), a.get("kind"), rooms)
+        return {"id": preset.id, "n": preset.name, "new": new}
+
     # ---- rooms and zones ---------------------------------------------------------------------
     def _op_etype_add(self, a):
         """A room or zone type typed in the wizard's Site step ("Add"), saved for every later project.
@@ -77,10 +137,8 @@ class RvtDesk(models.AbstractModel):
 
         Added only by the principal consultant, a coordinator or an administrator (an owner, or a system
         administrator): owner's decision, 15 Dec 2026. Everyone else picks from the saved ones."""
-        user = self.env.user
-        if not (user.sudo().has_group("base.group_system") or {"owner", "principal", "coordinator"} & set(user.rvt_roles())):
-            raise AccessError(self.env._("New rooms and zones are added by the principal consultant, a coordinator or an "
-                                         "administrator. Pick one of the saved ones from More."))
+        self._check_room_types(self.env._("New rooms and zones are added by the principal consultant, a coordinator or an "
+                                          "administrator. Pick one of the saved ones from More."))
         Type = self.env["rvt.entity.type"].sudo().with_context(active_test=False)
         name = " ".join((a.get("name") or "").split())
         name = name[:1].upper() + name[1:]
@@ -92,9 +150,7 @@ class RvtDesk(models.AbstractModel):
         if same:
             same.active = True
             return {"id": same.id, "n": same.name, "new": False}
-        kind = {"any": "other"}.get(a.get("kind"), a.get("kind") or "other")
-        if kind not in dict(Type._fields["site_kind"].selection):
-            kind = "other"
+        kind = self.env["rvt.site.kind"]._rvt_valid(a.get("kind"))
         other = Type.with_context(active_test=True).search([("is_whole_site", "=", False)], order="sequence desc", limit=1)
         if "trades" in a:
             trades = self.env["rvt.trade"].sudo().search([("code", "in", list(a.get("trades") or []))])

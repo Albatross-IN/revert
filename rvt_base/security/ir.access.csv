@@ -19,3 +19,7 @@ access_rvt_trade_phase_staff,rvt.trade.phase staff,rvt.trade.phase,rvt_base.grou
 access_rvt_trade_phase_portal,rvt.trade.phase portal,rvt.trade.phase,base.group_portal,r,
 access_rvt_trade_phase_owner,rvt.trade.phase owner,rvt.trade.phase,rvt_base.group_rvt_owner,crud,
 access_rvt_trade_phase_system,rvt.trade.phase system,rvt.trade.phase,base.group_system,crud,
+access_rvt_site_kind_staff,rvt.site.kind staff,rvt.site.kind,rvt_base.group_rvt_staff,r,
+access_rvt_site_kind_portal,rvt.site.kind portal,rvt.site.kind,base.group_portal,r,
+access_rvt_site_kind_owner,rvt.site.kind owner,rvt.site.kind,rvt_base.group_rvt_owner,crud,
+access_rvt_site_kind_system,rvt.site.kind system,rvt.site.kind,base.group_system,crud,

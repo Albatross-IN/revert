@@ -19,7 +19,7 @@ async function rpc(method,args){
 
 function applySnapshot(s){LIVE.sig=JSON.stringify(s);const m=s.masters,fill=(a,b)=>{a.length=0;b.forEach(x=>a.push(x))},clear=o=>Object.keys(o).forEach(k=>delete o[k]);
  fill(TRADES,m.trades);clear(TX);TRADES.forEach(t=>TX[t.id]=t);fill(ETYPES,m.etypes);clear(ETX);ETYPES.forEach(e=>ETX[e.n]=e);
- fill(PRESETS,m.presets);fill(EXTRAS,m.extras);fill(DEFAULT_TRADES,m.default_trades);fill(DTYPES,m.dtypes);clear(PH);Object.assign(PH,m.phases||{});
+ fill(KINDS,m.kinds||[]);fill(PRESETS,m.presets);fill(EXTRAS,m.extras);fill(DEFAULT_TRADES,m.default_trades);fill(DTYPES,m.dtypes);clear(PH);Object.assign(PH,m.phases||{});
  if(m.templates){clear(TPL);Object.assign(TPL,m.templates)}
  const [y,mo,d]=s.today_date.split('-').map(Number);BASE=Date.UTC(y,mo-1,d);
  const t=new Date(),h=t.getHours();NOW=((h%12)||12)+':'+String(t.getMinutes()).padStart(2,'0')+(h<12?' am':' pm');
@@ -38,6 +38,8 @@ canSee=function(){return true};
 const mapIds=v=>typeof v==='string'?(LIVE.ids[v]||v):Array.isArray(v)?v.map(mapIds):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,mapIds(x)])):v;
 function remapUI(){const d=UI.devs.desk;['drawer','vid'].forEach(k=>{if(LIVE.ids[d[k]])d[k]=LIVE.ids[d[k]]});
  /* a trade added from the wizard's trades step: its row follows the code the server gave it */
+ /* a type of site added from the wizard: the project follows the code the server gave it (18 Dec 2026) */
+ if(d.ob&&LIVE.ids[d.ob.kind])d.ob.kind=LIVE.ids[d.ob.kind];
  if(d.ob&&d.ob.tr)Object.keys(d.ob.tr).forEach(k=>{const n=LIVE.ids[k];if(n&&n!==k&&!d.ob.tr[n]){d.ob.tr[n]=d.ob.tr[k];delete d.ob.tr[k]}});if(d.sheet)Object.keys(d.sheet).forEach(k=>{if(LIVE.ids[d.sheet[k]])d.sheet[k]=LIVE.ids[d.sheet[k]]})}
 function sync(name,args,tmp){LIVE.queue.push({name,args,tmp});pump()}
 async function pump(){if(LIVE.busy)return;LIVE.busy=true;document.documentElement.dataset.sync='1';let failed=null;
@@ -59,6 +61,11 @@ wrapOP('agSave',(g,o)=>sync('agency_save',{id:/^a\d+$/.test(String(o.id))?o.id:'
 wrapOP('agArch',(g,id,on)=>sync('agency_archive',{id,on:!!on}));
 /* New Project › Site (15 Dec 2026): a room or zone type typed there is saved for every project */
 wrapOP('etAdd',(t,o)=>sync('etype_add',{name:o.n,kind:o.kind||'any',trades:o.tr||[]}));
+/* Types of site and presets from a room list (18 Dec 2026): saved for every later project */
+wrapOP('kindAdd',(k,o)=>sync('kind_add',{name:o.n,art:o.art||'office'},k.id));
+wrapOP('kindSave',(k,o)=>sync('kind_save',{id:o.id,name:o.n,art:o.art||''}));
+wrapOP('kindArch',(k,id,on)=>sync('kind_archive',{id,on:!!on}));
+wrapOP('presetSave',(x,o)=>sync('preset_save',{name:o.n,kind:o.kind,rooms:o.rooms}));
 /* Home › Action required (4 Dec 2026): each card is an activity on the server; a new card's id follows the server's */
 wrapOP('actSave',(x,o)=>sync('act_save',{id:o.id||'',t:o.t,tx:o.tx,ck:o.ck,due:o.due,to:o.to,ty:o.ty,col:o.col,pin:!!o.pin,link:o.link?{k:o.link.k,id:o.link.id}:null},x.id));
 wrapOP('actDone',(x,id,fb,nx)=>sync('act_done',{id,fb:fb||'',nx:nx==null?null:nx}));
