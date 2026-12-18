@@ -38,6 +38,41 @@
         </field>
     </record>
 
+    <!-- Types of site (18 Dec 2026) -->
+    <record id="rvt_site_kind_view_list" model="ir.ui.view">
+        <field name="name">rvt.site.kind.list</field>
+        <field name="model">rvt.site.kind</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="code" readonly="id"/>
+                <field name="art"/>
+                <field name="is_system"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+    <record id="rvt_site_kind_view_search" model="ir.ui.view">
+        <field name="name">rvt.site.kind.search</field>
+        <field name="model">rvt.site.kind</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <filter name="inactive" string="Archived" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+    <record id="rvt_site_kind_action" model="ir.actions.act_window">
+        <field name="name">Types of site</field>
+        <field name="res_model">rvt.site.kind</field>
+        <field name="view_mode">list</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Add a type of site</p>
+            <p>Home, Office, Clinic, School…: asked when a project is set up; room types and presets belong to one.</p>
+        </field>
+    </record>
+
     <!-- Entity types -->
     <record id="rvt_entity_type_view_list" model="ir.ui.view">
         <field name="name">rvt.entity.type.list</field>
@@ -88,10 +123,7 @@
             <search>
                 <field name="name"/>
                 <field name="trade_ids"/>
-                <filter name="home" string="Home" domain="[('site_kind', '=', 'home')]"/>
-                <filter name="office" string="Office" domain="[('site_kind', '=', 'office')]"/>
-                <filter name="clinic" string="Clinic / hospital" domain="[('site_kind', '=', 'clinic')]"/>
-                <separator/>
+                <field name="site_kind"/>
                 <filter name="inactive" string="Archived" domain="[('active', '=', False)]"/>
                 <group>
                     <filter name="group_kind" string="Kind of site" context="{'group_by': 'site_kind'}"/>

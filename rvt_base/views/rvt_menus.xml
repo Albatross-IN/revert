@@ -12,6 +12,7 @@
               groups="rvt_base.group_rvt_owner,-base.group_system"/>
     <menuitem id="menu_rvt_trades" name="Trades" parent="menu_rvt_config" action="rvt_trade_action" sequence="10"/>
     <menuitem id="menu_rvt_agencies" name="Agencies" parent="menu_rvt_config" action="rvt_agency_action" sequence="15"/>
+    <menuitem id="menu_rvt_site_kinds" name="Types of site" parent="menu_rvt_config" action="rvt_site_kind_action" sequence="18"/>
     <menuitem id="menu_rvt_entity_types" name="Entity types" parent="menu_rvt_config" action="rvt_entity_type_action" sequence="20"/>
     <menuitem id="menu_rvt_site_presets" name="Site presets" parent="menu_rvt_config" action="rvt_site_preset_action" sequence="30"/>
     <menuitem id="menu_rvt_drawing_types" name="Standard drawings" parent="menu_rvt_config" action="rvt_drawing_type_action" sequence="40"/>

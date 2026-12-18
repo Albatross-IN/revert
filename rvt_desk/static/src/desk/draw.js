@@ -22,7 +22,7 @@ const ELEV={
  clinic:{top:14,p:['M6 100H194','M28 100V58H172V100','M24 58H176','M60 58V34H140V58','M56 34H144','M88 100V72H112V100M100 72V100','M80 70H120V66H80Z',
   'M38 68H70V88H38ZM54 68V88','M130 68H162V88H130ZM146 68V88','M70 41H96V52H70ZM104 41H130V52H104Z',CIRC(100,23,8),'M100 18.5V27.5M95.5 23H104.5','M14 100V84',CIRC(14,76,8)]}};
 /* p = share built (0..1), or null for a site that is not set up yet (construction lines only) */
-function elev(kind,p,o){o=o||{};const E=ELEV[kind]||ELEV.home,on=p!=null,k=on?Math.max(0,Math.min(1,p)):0,id='ev'+(++GID),y=100-(100-E.top)*k,part=k>0&&k<1;
+function elev(kind,p,o){o=o||{};const E=ELEV[kind]||ELEV[(kindOf(kind)||{}).art]||ELEV.home,on=p!=null,k=on?Math.max(0,Math.min(1,p)):0,id='ev'+(++GID),y=100-(100-E.top)*k,part=k>0&&k<1;
  const gh=E.p.map(d=>`<path d="${d}"/>`).join(''),ink=E.p.map((d,i)=>`<path d="${d}" pathLength="1" style="--i:${i}"/>`).join('');
  return `<svg class="elev ${o.cls||''}" viewBox="0 0 200 106" aria-hidden="true"><defs><clipPath id="${id}"><rect x="0" y="${(y-.8).toFixed(1)}" width="200" height="${(107-y).toFixed(1)}"/></clipPath></defs><g class="eg">${gh}</g>${k>0?`<g clip-path="url(#${id})"><g class="ei">${ink}</g>${o.still?'':`<g class="el">${ink}</g>`}</g>`:''}${part?`<g class="ed" style="--dy:${(100-y).toFixed(1)}px"><path d="M2 ${y.toFixed(1)}H190"/><path class="edm" d="M190 ${(y-6).toFixed(1)}h8l-4 6z"/></g>`:''}</svg>`}
 /* three elevations side by side, fully inked: the backdrop of the splash and of the sign-in pages */
